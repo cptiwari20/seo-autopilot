@@ -33,10 +33,16 @@ Mistakes published to a site stay in Google and in AI answers for months. A revi
 
 1. **Set up.** If `seo.config.json` is missing, run `seo init <url>`. Ask for the site URL only if it is not in the config, the README, or the deployment config.
 2. **Measure.** Run `seo run`. Read `seo/TODO.md` and `seo/REPORT.md`. If the crawl hit its limit, raise `maxPages` and rerun.
+   Then pull in whatever ground truth exists, without blocking on it:
+   - Search Console: if `GOOGLE_APPLICATION_CREDENTIALS` is set run `seo gsc`; if the user has dropped CSV exports in the repo run `seo gsc Queries.csv Pages.csv`. Otherwise put "export Search Console queries and pages" in the hand-off. `seo/SEARCH-CONSOLE.md` outranks every other source for deciding what to work on: queries already ranking 5–20 come first.
+   - Server logs: if access logs are in the repo or the user points at them, run `seo logs <files>` and treat a refused search or AI-search crawler as critical.
 3. **Fix the code.** Work through every item under "The agent can fix" in `seo/TODO.md`, critical first. Use [references/fixes.md](references/fixes.md) for the right way to do each fix in this framework. Fix causes in layouts and templates, not page by page. If the report says content is invisible without JavaScript, that is the first and most important fix.
-4. **Research.** If `keywords` or `competitors` in the config are empty, fill them in: read the site to learn what it sells and to whom, pick 3–6 seed phrases a buyer would type, run `seo keywords`, and use the "names searchers compare you with" list plus a web search for the main seed to choose 3–5 real competitors. Save both to the config and run `seo run` again. Then write `seo/TOPICAL-MAP.md` following [references/research.md](references/research.md).
+4. **Research.** If `keywords` or `competitors` in the config are empty, fill them in: read the site to learn what it sells and to whom, pick 3–6 seed phrases a buyer would type, run `seo keywords`, and use the "names searchers compare you with" list plus a web search for the main seed to choose 3–5 real competitors. Save both to the config and run `seo run` again. Also write 10–20 `prompts` into the config: the questions a buyer would put to ChatGPT before choosing a product like this one, half naming the category ("best X for Y") and half naming a problem, none naming the brand. Add `competitorNames` in the same order as `competitors`. Then write `seo/TOPICAL-MAP.md` following [references/research.md](references/research.md).
 5. **Write.** Draft the next posts from the topical map into the config's `contentDir`, no more than `postsPerRun`. Follow [references/content-rules.md](references/content-rules.md) exactly. Run `seo lint <file>` and revise until it passes. Never weaken a rule to get a pass.
 6. **Listings.** Complete `seo/brand.json` from facts found in the repo and on the site; leave unknown fields empty. Set `productType` to what the business is (`saas`, `ai`, `dev-tool`, `mobile`, `ecommerce`, `ecommerce-app`, `agency`, `local`, `extension`, `wordpress`) so the right directories are chosen. Run `seo listings`. Add any profile URLs already present in the site footer to `seo/listings.json`. If the homepage has Organization schema, keep its `sameAs` equal to the live profiles.
+   Then the off-site work, which decides AI answers more than anything on the site:
+   - If `seo/VISIBILITY.md` exists, take each engine's citation gap, check the candidates with `seo vet <domains>`, drop anything marked `avoid`, and write `seo/OUTREACH.md`: for each remaining site, the page that names rivals, why the brand belongs there, and a short pitch for the user to send. Running `seo visibility` costs money per call; run it only when the user asks or the workflow does.
+   - Write `seo/REVIEW-REQUEST.md` once: a short message the user can send customers after a real milestone, asking them to mention their use case and the integrations they rely on.
 7. **Verify.** Build the project if a build command exists. Rerun `seo audit` only if the changes are deployed somewhere you can reach; otherwise say plainly that the fixes are unverified until deployed.
 8. **Hand off.** Commit on a branch named `seo-autopilot/<date>` and open a pull request if the user has asked you to commit or push; otherwise leave the changes uncommitted. End with the hand-off below.
 
@@ -44,7 +50,7 @@ Mistakes published to a site stay in Google and in AI answers for months. A revi
 
 The audit has already run. Do steps 3, 5 and 6 only, plus step 4 if the config is still empty. Edit files; do not commit or push. Rewrite the top of `seo/TODO.md` with a short "What changed in this run" section listing each fix and each draft, so it becomes the pull request description.
 
-Also refresh: if a post in `contentDir` is older than 90 days and names figures or dates, check them against their sources, update what has changed, bump the `updated` date, and note the change at the bottom of the post.
+Work the "Refresh queue" in `seo/TODO.md` oldest first, one or two posts per run: for each, check its figures and dates against their sources, update what has changed, bump the `updated` date, and note the change at the bottom of the post.
 
 ## Hand-off
 

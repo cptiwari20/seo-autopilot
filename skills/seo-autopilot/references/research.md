@@ -49,3 +49,22 @@ What to prepare for the user:
 - **Review requests:** a short template the user can send to happy customers after a milestone.
 
 Never suggest buying links, link exchanges, private blog networks or paid guest posts. Vet any site before pitching it: it should have real search traffic, cover the same subject, and not sell links openly.
+
+## Off-site: rules the evidence supports
+
+- **Spread across kinds of site.** Each answer engine leans on different sources (forums, video, press, review sites, reference sites) and the mix changes abruptly. `seo/VISIBILITY.md` shows the current mix per engine; never build the plan around one channel.
+- **Review sites matter for "is X good" and "X vs Y" questions**, far less for discovery. Aim for complete, accurate profiles on the four or five that dominate the category and for specific reviews, not for volume.
+- **Wikipedia:** never write or pay for an article about the brand. Earn independent press first; neutral editors can then justify one.
+- **Link the profiles back:** show real review badges on the site linking to the live profiles, and keep `sameAs` in step.
+- **Refresh listings every 90 days.** `seo/LISTINGS.md` marks the ones that are due.
+- **Vet before pitching:** `seo vet <domain>` flags sites with link scores but no traffic, and sites that sell links.
+
+## Measuring: what to look at, how often
+
+| Cadence | Look at | Source |
+|---|---|---|
+| Weekly | Score change, new and resolved issues, crawler refusals | `seo/TODO.md`, `seo/CRAWLERS.md` |
+| Monthly | Mention rate and share of voice per engine, citation gap; quick-win queries and click-through | `seo/VISIBILITY.md`, `seo/SEARCH-CONSOLE.md` |
+| Quarterly | Branded search volume, returning visitors, leads the user attributes to search or AI | Search Console, analytics, the user |
+
+Analytics undercounts visits from AI assistants; `seo logs` counts them from referrers. Expect four or more months before AI visibility moves. Report trends across runs, never a single reading.

@@ -33,7 +33,7 @@ export function similarity(a, b) {
   return inter / (A.size + B.size - inter);
 }
 
-export function lintPost(file, { siteHost = '', maxPostsPerWeek = 2, minWords = 700 } = {}) {
+export function lintPost(file, { siteHost = '', maxPostsPerWeek = 2, minWords = 700, brand = '' } = {}) {
   const src = fs.readFileSync(file, 'utf8');
   const { fm, body } = parseMarkdown(src);
   const text = plain(body);
@@ -51,6 +51,7 @@ export function lintPost(file, { siteHost = '', maxPostsPerWeek = 2, minWords = 
   req(fm.author, 'Front matter needs a named human author. Anonymous posts fail the authorship check.');
   req(fm.date || fm.pubDate || fm.publishedAt, 'Front matter needs a date.');
 
+  req(fm.original && fm.original.length >= 20, 'Front matter needs "original:" — one line naming what this post contains that no other page does (own data, a test you ran, a screenshot, a worked example). If there is nothing, the post should not exist.');
   // Structure
   req(wc >= minWords, `Only ${wc} words; minimum is ${minWords}. Add substance, not padding.`);
   const lines = body.split(/\r?\n/);
@@ -89,6 +90,18 @@ export function lintPost(file, { siteHost = '', maxPostsPerWeek = 2, minWords = 
   sug(/^\|.+\|\s*$/m.test(body), 'No table found. If the post compares options, put the comparison in a table.');
   req(!/lorem ipsum|\[citation needed\]|\bTODO\b|\bTKTK?\b|\[insert|\[NEEDS:|as an ai (language )?model|in today's (fast-paced|digital) (world|landscape)/i.test(body), 'Contains placeholder or boilerplate text.');
 
+  // Patterns Google's spam policies name outright
+  if (brand && /^(the\s+)?(\d+\s+)?(best|top)\b/i.test(fm.title || '')) {
+    const firstPick = heads.find((h) => /^(#?\s*1[.):]|\d+\.\s)/.test(h.text) || h.level === 3) || h2[0];
+    req(!(firstPick && firstPick.text.toLowerCase().includes(brand.toLowerCase())), `A "best/top" list that puts ${brand} first is self-promotional ranking. Write an honest comparison with your limits stated, or drop the list format.`);
+  }
+  const faqish = heads.filter((h) => isQ(h.text)).map((h) => {
+    let j = h.i + 1, n = 0;
+    while (j < lines.length && !/^#{1,6}\s/.test(lines[j])) n += words(plain(lines[j++])).length;
+    return n;
+  });
+  req(faqish.filter((n) => n < 35).length <= 5, `${faqish.filter((n) => n < 35).length} question headings have under 35 words beneath them. That is FAQ padding; answer fewer questions properly.`);
+
   // Originality against sibling posts, and publishing pace
   const dir = path.dirname(file);
   const siblings = fs.readdirSync(dir).filter((f) => /\.mdx?$/.test(f) && path.join(dir, f) !== file);
@@ -106,4 +119,24 @@ export function lintPost(file, { siteHost = '', maxPostsPerWeek = 2, minWords = 
   req(sameWeek <= maxPostsPerWeek, `${sameWeek} posts dated within the same 7 days; the limit is ${maxPostsPerWeek}. A sudden jump in publishing volume is a spam signal.`);
 
   return { file, words: wc, headings: heads.length, questionShare: +qShare.toFixed(2), sources: ext.length, errors: errors.filter(Boolean), warnings, pass: errors.filter(Boolean).length === 0 };
+}
+
+/** Posts whose date/updated is older than `days`: the refresh queue. */
+export function staleContent(dir, days = 90) {
+  if (!fs.existsSync(dir)) return [];
+  const out = [];
+  const walk = (d) => {
+    for (const f of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, f.name);
+      if (f.isDirectory()) walk(full);
+      else if (/\.mdx?$/.test(f.name)) {
+        const { fm } = parseMarkdown(fs.readFileSync(full, 'utf8'));
+        const when = fm.updated || fm.lastmod || fm.dateModified || fm.date || fm.pubDate || fm.publishedAt;
+        const age = when ? Math.floor((Date.now() - new Date(when)) / 864e5) : null;
+        if (age !== null && age > days) out.push({ file: full, ageDays: age, title: fm.title || f.name });
+      }
+    }
+  };
+  walk(dir);
+  return out.sort((a, b) => b.ageDays - a.ageDays);
 }

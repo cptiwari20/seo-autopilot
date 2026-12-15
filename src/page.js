@@ -75,6 +75,22 @@ export function parsePage(html, url) {
   const mainText = clean($b('main').length ? $b('main').text() : $b('body').text());
   const wordCount = words(mainText).length;
 
+  // Passages: what sits directly under each H2/H3. Answer engines lift the block under the matching heading.
+  const isQ = (t) => /\?$/.test(t) || /^(how|what|why|when|which|who|where|can|should|is|are|does|do)\b/i.test(t);
+  const passages = [];
+  $('h2,h3').each((_, el) => {
+    const heading = clean($(el).text());
+    if (!heading) return;
+    const first = $(el).nextUntil('h1,h2,h3').filter('p').first();
+    const scope = first.length ? first : $(el).parent().nextUntil('h1,h2,h3').find('p').first();
+    if (!scope.length) return;
+    passages.push({ heading, question: isQ(heading), firstWords: words(clean(scope.text())).length });
+  });
+  const figure = /\b\d+(?:\.\d+)?\s?(?:%|percent\b|million\b|billion\b)/i;
+  const statParas = $('p,li').toArray().filter((el) => figure.test($(el).text()));
+  const unsourcedStats = statParas.filter((el) => !$(el).find('a[href^="http"]').length).length;
+  const metaDate = meta('meta[property="article:modified_time"]') || meta('meta[property="og:updated_time"]') || meta('meta[name="last-modified"]') || $('time[datetime]').last().attr('datetime') || '';
+
   const robotsMeta = (meta('meta[name="robots"]') + ' ' + meta('meta[name="googlebot"]')).toLowerCase();
   const icon = $('link[rel~="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').attr('href');
 
@@ -101,7 +117,7 @@ export function parsePage(html, url) {
     spaShell: rawWords < 60 && (mount || scripts > 2),
     schemaTypes: types,
     jsonldErrors,
-    org: org ? { type: [].concat(org['@type'])[0], name: org.name, logo: !!org.logo, sameAs: [].concat(org.sameAs || []), url: org.url } : null,
+    org: org ? { type: [].concat(org['@type'])[0], id: org['@id'] || '', name: org.name, logo: !!org.logo, sameAs: [].concat(org.sameAs || []), url: org.url } : null,
     article: article ? { author: !!article.author, datePublished: article.datePublished, dateModified: article.dateModified } : null,
     analytics: ANALYTICS.filter(([, re]) => re.test(html)).map(([n]) => n),
     gscVerified: !!meta('meta[name="google-site-verification"]'),
@@ -109,5 +125,13 @@ export function parsePage(html, url) {
     favicon: icon || null,
     mixedContent: url.startsWith('https:') ? (html.match(/(?:src|href)=["']http:\/\/[^"']+\.(?:js|css|png|jpe?g|gif|webp|svg)/gi) || []).length : 0,
     htmlBytes: html.length,
+    text: mainText.slice(0, 30000),
+    passages,
+    stats: statParas.length,
+    unsourcedStats,
+    hasRisks: headings.some((h) => /risk|limitation|drawback|downside|when not|trade-?off|not (a good fit|for)|cons\b/i.test(h.text)),
+    modified: article?.dateModified || metaDate || article?.datePublished || meta('meta[property="article:published_time"]') || '',
+    authorVisible: !!(article?.author || meta('meta[name="author"]') || $('[rel="author"], [itemprop="author"]').length),
+    people: jsonld.filter((n) => [].concat(n['@type']).includes('Person')).map((n) => ({ name: n.name, worksFor: !!n.worksFor, sameAs: [].concat(n.sameAs || []) })),
   };
 }

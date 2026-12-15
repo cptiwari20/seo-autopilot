@@ -11,7 +11,7 @@
 
 ## Structure
 
-- Front matter: `title` (≤ 60 characters), `description` (120–160), `author` (a real named person from the site; ask if unknown), `date`, `updated`.
+- Front matter: `title` (≤ 60 characters), `description` (120–160), `author` (a real named person from the site; ask if unknown), `date`, `updated`, and `original`: one line stating what this post contains that no other page does. Lint fails without it.
 - Headings are the questions, worded the way people ask them.
 - **Answer first.** The first one to three sentences under every H2 answer that heading's question outright. Background comes after. Each section should make sense if lifted out alone, in roughly 80–150 words per block.
 - Comparisons go in a Markdown table with facts in the cells, followed by plain "if X, choose Y" guidance.
@@ -39,3 +39,13 @@ These are the patterns Google's spam policies penalise and the quality gate exis
 ## Refresh
 
 Every 90 days, recheck each figure against its source, update what changed, set `updated`, and add a one-line change note at the end.
+
+## Pages generated from data (programmatic)
+
+Many pages from one template are safe only when each page has something of its own.
+
+- **Inventory first.** Generate a page only where real data exists for it: a product record, an integration that works, a dataset row with several fields. No data, no page.
+- Put the useful thing (the tool, the table, the live figure) at the top, not under paragraphs of filler.
+- **Pilot with 50 pages for 30 days.** Scale only after they are indexed and getting impressions. Tell the user this; do not generate 500 pages in one run.
+- Every generated page links to its parent hub and to siblings, and the hub links back.
+- Run `seo audit` afterwards: any "more than 40% identical" finding means the template is too thin.

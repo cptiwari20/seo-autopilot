@@ -146,3 +146,19 @@ export async function compare(mySite, competitors) {
   const lite = ({ urls, ...r }) => r;
   return { generatedAt: new Date().toISOString(), me: lite(me), competitors: others.map(lite), gapTerms: sharedTerms, gapPages: gaps.slice(0, 200) };
 }
+
+// ---------- vetting a site before pitching or listing on it ----------
+// The paid version of this compares Ahrefs DR, Moz DA, Semrush AS and traffic. The free version asks the same
+// question with what is public: does the site have real visitors, and does it sell links?
+export async function vet(domain) {
+  const a = await authority(domain);
+  const home = await get(`https://${a.domain}/`, { timeout: 12000 });
+  const sellsLinks = home.status === 200 && /(buy|purchase|order)\s+(a\s+)?(guest post|backlinks?|link insertion)|sponsored posts? (available|accepted|pricing)|link insertion|write for us[^<]{0,80}(\$|fee|price|paid)/i.test(home.body);
+  const flags = [];
+  if (home.status !== 200) flags.push(`homepage returned ${home.status || home.error}`);
+  if (sellsLinks) flags.push('advertises paid links or guest posts');
+  if (a.openPageRank >= 4 && !a.trancoRank) flags.push('strong link score but no measurable traffic: the classic sign of inflated authority');
+  if (a.domainAgeYears !== undefined && a.domainAgeYears < 0.5) flags.push('domain is under six months old');
+  const verdict = sellsLinks || (a.openPageRank >= 4 && !a.trancoRank) ? 'avoid' : a.trancoRank ? 'ok' : 'unproven';
+  return { domain: a.domain, verdict, trancoRank: a.trancoRank, openPageRank: a.openPageRank ?? null, domainAgeYears: a.domainAgeYears ?? null, flags };
+}

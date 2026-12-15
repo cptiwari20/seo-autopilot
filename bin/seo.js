@@ -2,8 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { audit } from '../src/audit.js';
-import { authority, keywords, compare } from '../src/research.js';
-import { lintPost } from '../src/lint.js';
+import { authority, keywords, compare, vet } from '../src/research.js';
+import { lintPost, staleContent } from '../src/lint.js';
+import { analyseLogs, logsMarkdown, searchConsole, gscMarkdown } from '../src/telemetry.js';
+import { visibility, visibilityMarkdown, recordVisibility, plan } from '../src/visibility.js';
 import { listings, listingsMarkdown, defaultBrand } from '../src/listings.js';
 import { reportMarkdown, todoMarkdown, checklistMarkdown, keywordsMarkdown, compareMarkdown, reportHtml } from '../src/report.js';
 import { init } from '../src/init.js';
@@ -18,10 +20,16 @@ const HELP = `seo-autopilot — one command to check everything that decides whe
   seo compare <rival...>        Side-by-side with competitors plus content gaps (first URL is yours if no config)
   seo lint <post.md> [...]      Quality gate for Markdown posts (exit 1 on failure)
   seo listings                  Directory and review-site tracker built from seo/brand.json
+  seo visibility                Ask AI engines your buyer questions repeatedly; mention rate, share of voice, citation gap
+  seo gsc [Queries.csv ...]     Search Console: quick wins, weak titles, dead pages (CSV exports or service account)
+  seo logs <access.log ...>     Server logs: which crawlers came, what they were served, visits from AI assistants
+  seo vet <domain ...>          Check a site before pitching or listing on it
   seo init [url]                Add config, weekly GitHub workflow and the agent skill to this repo
 
-Options: --max-pages N   --out DIR   --no-psi   --no-external   --json   --force
+Options: --max-pages N   --out DIR   --no-psi   --no-external   --json   --force   --runs N   --engines a,b   --yes
 Env:     PSI_API_KEY (PageSpeed), OPR_API_KEY (Open PageRank). Both free, both optional.
+         Visibility: Claude credentials, PERPLEXITY_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY (any subset; paid per call).
+         Search Console API: GOOGLE_APPLICATION_CREDENTIALS pointing at a service account key.
 Config:  seo.config.json in the current folder (created by "seo init").`;
 
 const argv = process.argv.slice(2);
@@ -30,7 +38,7 @@ const args = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a.startsWith('--no-')) flags[a.slice(5)] = false;
-  else if (a.startsWith('--')) flags[a.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') && ['max-pages', 'out'].includes(a.slice(2)) ? argv[++i] : true;
+  else if (a.startsWith('--')) flags[a.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') && ['max-pages', 'out', 'runs', 'engines', 'days', 'key'].includes(a.slice(2)) ? argv[++i] : true;
   else args.push(a);
 }
 const [cmd, ...rest] = args;
@@ -54,6 +62,21 @@ function summary(a) {
   for (const f of a.findings.filter((f) => f.severity === 'critical')) console.log(`  ✗ ${f.title}`);
 }
 
+const readJson = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : d);
+const hostOf = (u) => bareHost(new URL(/^https?:/.test(u) ? u : 'https://' + u).hostname);
+/** Append this run to seo/history.json and describe what changed since the last one. */
+function track(a) {
+  const f = path.join(out, 'history.json');
+  const hist = readJson(f, []);
+  const prev = hist.at(-1);
+  const now = { date: a.generatedAt.slice(0, 10), overall: a.overall, scores: a.scores, indexable: a.stats.indexable, performance: a.psi.ok ? a.psi.performance : null, focus: a.semantics?.focus ?? null, issues: Object.fromEntries(a.findings.filter((x) => x.severity !== 'info').map((x) => [x.id, x.title])) };
+  hist.push(now);
+  writeOut(out, 'history.json', hist.slice(-104));
+  if (!prev) return null;
+  return { since: prev.date, from: prev.overall, added: Object.keys(now.issues).filter((k) => !(k in (prev.issues || {}))).map((k) => now.issues[k]), fixed: Object.keys(prev.issues || {}).filter((k) => !(k in now.issues)).map((k) => prev.issues[k]) };
+}
+const sitemapFromReport = () => (readJson(path.join(out, 'report.json'), {}).audit?.pages || []).filter((p) => p.html && !p.noindex).map((p) => p.url);
+
 try {
   if (!cmd || cmd === 'help' || flags.help) console.log(HELP);
   else if (cmd === 'audit') {
@@ -62,7 +85,7 @@ try {
     else {
       writeOut(out, 'report.json', { audit: a });
       writeOut(out, 'REPORT.md', reportMarkdown(a));
-      writeOut(out, 'TODO.md', todoMarkdown(a));
+      writeOut(out, 'TODO.md', todoMarkdown(a, { delta: track(a) }));
       writeOut(out, 'CHECKLIST.md', checklistMarkdown(a));
       writeOut(out, 'report.html', reportHtml(a));
       summary(a);
@@ -90,9 +113,12 @@ try {
     writeOut(out, 'LISTINGS.md', listingsMarkdown(await listings(out, brand, a.host)));
     writeOut(out, 'report.json', { audit: a, ...x });
     writeOut(out, 'REPORT.md', reportMarkdown(a, x));
-    writeOut(out, 'TODO.md', todoMarkdown(a));
+    const delta = track(a);
+    const stale = cfg.contentDir ? staleContent(path.resolve(cfg.contentDir)) : [];
+    writeOut(out, 'TODO.md', todoMarkdown(a, { delta, stale }));
     writeOut(out, 'CHECKLIST.md', checklistMarkdown(a));
     writeOut(out, 'report.html', reportHtml(a, x));
+    if (delta) console.log(`\nSince ${delta.since}: score ${delta.from} → ${a.overall}, ${delta.added.length} new issues, ${delta.fixed.length} resolved.`);
     summary(a);
     const skipped = [!cfg.keywords?.length && 'keywords', !cfg.competitors?.length && 'competitors'].filter(Boolean);
     if (skipped.length) console.log(`\nSkipped ${skipped.join(' and ')}: add them to seo.config.json (the agent skill fills these in for you).`);
@@ -128,7 +154,8 @@ try {
   } else if (cmd === 'lint') {
     if (!rest.length) fail('Give one or more Markdown files.');
     const siteHost = cfg.site ? bareHost(new URL(cfg.site).hostname) : '';
-    const results = rest.map((f) => lintPost(f, { siteHost, maxPostsPerWeek: cfg.maxPostsPerWeek ?? 2 }));
+    const brandName = readJson(path.join(out, 'brand.json'), {}).name || '';
+    const results = rest.map((f) => lintPost(f, { siteHost, maxPostsPerWeek: cfg.maxPostsPerWeek ?? 2, brand: brandName }));
     if (flags.json) console.log(JSON.stringify(results, null, 2));
     else
       for (const r of results) {
@@ -143,6 +170,54 @@ try {
     const res = await listings(out, JSON.parse(fs.readFileSync(brandFile, 'utf8')), cfg.site ? bareHost(new URL(cfg.site).hostname) : '');
     writeOut(out, 'LISTINGS.md', listingsMarkdown(res));
     console.log(`${res.picked.length} directories, ${res.picked.filter((d) => d.status === 'live').length} live → ${path.relative(process.cwd(), out)}/LISTINGS.md`);
+  } else if (cmd === 'visibility') {
+    const prompts = rest.length ? rest : cfg.prompts || [];
+    if (!prompts.length) fail('No buyer questions. Add "prompts": ["best invoicing tool for freelancers", ...] to seo.config.json, or pass them as arguments.');
+    if (!cfg.site) fail('Set "site" in seo.config.json first.');
+    const b = readJson(path.join(out, 'brand.json'), {});
+    const brand = { name: b.name || hostOf(cfg.site).split('.')[0], host: hostOf(cfg.site), aliases: b.aliases || [] };
+    const rivals = (cfg.competitors || []).map((c, i) => ({ host: hostOf(c), name: cfg.competitorNames?.[i] || hostOf(c).split('.')[0] }));
+    const runs = +(flags.runs || cfg.visibilityRuns || 3);
+    const engines = typeof flags.engines === 'string' ? flags.engines.split(',') : cfg.engines;
+    const p = plan({ prompts, runs, engines });
+    console.error(`  ${p.calls} paid API calls: ${prompts.length} questions × ${runs} runs × ${p.engines.join(', ')}`);
+    if (p.calls > 60 && !flags.yes) fail(`That is ${p.calls} calls. Rerun with --yes to confirm, or lower --runs.`);
+    const r = await visibility({ prompts, brand, competitors: rivals, runs, engines, log });
+    if (flags.json) console.log(JSON.stringify(r, null, 2));
+    else {
+      const hist = r.engines.length ? recordVisibility(out, r) : [];
+      writeOut(out, 'visibility.json', r);
+      writeOut(out, 'VISIBILITY.md', visibilityMarkdown(r, hist));
+      for (const e of r.engines) console.log(`${e.engine}: named in ${Math.round(e.mentionRate * 100)}% of ${e.answers} answers, cited in ${Math.round(e.citationRate * 100)}%`);
+      for (const e of r.errors) console.log(`${e.engine}: ${e.error}`);
+      console.log(`→ ${path.relative(process.cwd(), out)}/VISIBILITY.md`);
+    }
+  } else if (cmd === 'gsc') {
+    const keyFile = typeof flags.key === 'string' ? flags.key : process.env.GOOGLE_APPLICATION_CREDENTIALS;
+    if (!rest.length && !keyFile) fail('Pass Search Console CSV exports (Queries.csv, Pages.csv), or set GOOGLE_APPLICATION_CREDENTIALS to a service account key that has been added to the property.');
+    if (!rest.length && !cfg.site) fail('Set "site" in seo.config.json first.');
+    const g = await searchConsole({ csv: rest, keyFile, property: cfg.gscProperty || (cfg.site ? `sc-domain:${hostOf(cfg.site)}` : ''), days: +(flags.days || 90), brand: readJson(path.join(out, 'brand.json'), {}).name || '', sitemapUrls: sitemapFromReport() });
+    if (flags.json) console.log(JSON.stringify(g, null, 2));
+    else {
+      writeOut(out, 'search-console.json', g);
+      writeOut(out, 'SEARCH-CONSOLE.md', gscMarkdown(g));
+      console.log(`${g.striking.length} quick-win queries, ${g.lowCtr.length} weak titles, ${g.deadPages.length} dead pages → ${path.relative(process.cwd(), out)}/SEARCH-CONSOLE.md`);
+    }
+  } else if (cmd === 'logs') {
+    if (!rest.length) fail('Give one or more access log files (Apache/Nginx combined format or JSON lines; .gz is fine).');
+    const r = await analyseLogs(rest, { sitemapUrls: sitemapFromReport() });
+    if (flags.json) console.log(JSON.stringify(r, null, 2));
+    else {
+      writeOut(out, 'CRAWLERS.md', logsMarkdown(r));
+      console.log(`${r.parsed} requests, ${r.bots.length} crawlers, ${r.findings.filter((f) => f.severity === 'critical').length} critical → ${path.relative(process.cwd(), out)}/CRAWLERS.md`);
+      for (const f of r.findings.filter((f) => f.severity !== 'info')) console.log(`  ✗ ${f.title}`);
+    }
+  } else if (cmd === 'vet') {
+    if (!rest.length) fail('Give one or more domains.');
+    const rs = [];
+    for (const d of rest) rs.push(await vet(d));
+    if (flags.json) console.log(JSON.stringify(rs, null, 2));
+    else for (const r of rs) console.log(`${r.verdict.toUpperCase().padEnd(9)}${r.domain}  rank ${r.trancoRank ? '#' + r.trancoRank.toLocaleString('en-US') : 'outside top 1M'}${r.openPageRank != null ? `, link score ${r.openPageRank}/10` : ''}${r.flags.length ? ' — ' + r.flags.join('; ') : ''}`);
   } else if (cmd === 'init') {
     const r = init(process.cwd(), { site: isUrl(rest[0]) ? (/^https?:/.test(rest[0]) ? rest[0] : 'https://' + rest[0]) : undefined, force: !!flags.force });
     r.wrote.forEach((l) => console.log(l));

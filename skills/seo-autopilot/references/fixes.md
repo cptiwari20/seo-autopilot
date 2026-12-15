@@ -54,6 +54,26 @@ Schema helps engines identify the brand. It does not by itself produce AI citati
 - **Soft 404:** the not-found route must return status 404 (`notFound()` in Next.js; `404.astro`; host config for static sites).
 - **Trust pages:** if about, contact, privacy or terms are missing, create the page shell and footer link; ask the user for the legal text rather than inventing a privacy policy.
 
+## Duplicate, competing and off-topic pages
+
+- **Near-duplicates (over 40% identical):** the mark of templated content. Merge into one page and redirect the rest, or rebuild each around data only that page has. Never fix it by rewording.
+- **Pages competing for one topic:** decide which page owns the query. Give the other a different intent (comparison vs how-to vs pricing) or merge it in and redirect.
+- **Off-topic pages:** the report estimates distance from the site's core subject from page text. Ignore legal and contact pages. For the rest: connect it to the core topic, or prune it. A page nobody visits and nobody links to lowers the standing of every other page; removing it is a fix, not a loss. Check `seo/SEARCH-CONSOLE.md` before deleting anything, and redirect anything that has links or clicks.
+- **URLs with query parameters:** canonical to the clean URL; noindex sort and filter variants; keep them out of the sitemap.
+- **Internal links worth adding:** `seo/REPORT.md` lists related pages that do not link to each other. Add the link inside a sentence, with anchor text that names the target's topic. Internal links are the one authority lever fully under the site's control.
+
+## Passages
+
+- **Question headings without a direct answer:** rewrite the first paragraph under each as a one-to-three sentence answer that makes sense with the heading removed.
+- **Figures without a source:** link each figure to its primary source in the same sentence. If the source cannot be found, remove the figure.
+- **No author:** add a real author with a bio page and `Person` schema (`name`, `url`, `worksFor`, the person's own `sameAs`). Never invent an author.
+
+## Entity
+
+- Organization needs a stable `@id` that other schema blocks reference.
+- `sameAs` holds third-party profiles of the same entity only. The company's own URL does not belong in it, and a company URL in a Person's `sameAs` tells engines the company site is that person's personal site.
+- The one-sentence description of the brand must be identical in `seo/brand.json`, the homepage, the About page, Organization schema and every listing.
+
 ## Images and speed
 
 - Every `<img>` has `alt`; decorative images use `alt=""`. Set `width` and `height` to stop layout shift.

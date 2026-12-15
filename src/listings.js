@@ -40,6 +40,8 @@ export async function listings(outDir, brand, siteHost) {
     s.linksBack = r.status === 200 && siteHost ? r.body.includes(siteHost) : null;
     s.nameMatches = r.status === 200 && brand.name ? r.body.toLowerCase().includes(brand.name.toLowerCase()) : null;
     if (s.reachable && s.status === 'todo') s.status = 'live';
+    if (s.status === 'live') s.updatedAt ||= s.checkedAt;
+    s.refreshDue = s.status === 'live' && (Date.now() - new Date(s.updatedAt)) / 864e5 > 90;
   });
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2));
@@ -58,6 +60,7 @@ export function listingsMarkdown({ picked, brand }) {
   for (const d of picked) {
     md += `- [${box(d.status)}] **[${d.name}](${d.url})** — ${d.why}\n  - Cost: ${d.cost}. Gate: ${d.gate}. Link: ${d.link}.\n`;
     if (d.profileUrl) md += `  - Profile: ${d.profileUrl} — ${d.reachable ? 'reachable' : 'NOT reachable'}${d.linksBack === false ? ', does not mention your domain' : ''}${d.nameMatches === false ? ', brand name not found on the page' : ''} (checked ${d.checkedAt})\n`;
+    if (d.refreshDue) md += `  - **Refresh due:** last updated ${d.updatedAt}. Update screenshots, features, pricing and review count, then set updatedAt in seo/listings.json.\n`;
     else md += `  - After creating it, put the profile URL in seo/listings.json so it gets verified and added to sameAs.\n`;
   }
   return md;

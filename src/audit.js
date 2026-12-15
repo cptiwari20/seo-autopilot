@@ -2,6 +2,7 @@
 import { get, mapLimit, bareHost, normalizeSite, normUrl, isHtmlLike, parseRobots, robotsAllowed, loadSitemaps } from './util.js';
 import { parsePage } from './page.js';
 import { pageSpeed } from './psi.js';
+import { semantics } from './semantic.js';
 
 // Bots that fetch pages to answer a live question. Blocking these removes you from that product's answers.
 export const SEARCH_BOTS = [
@@ -160,6 +161,9 @@ export async function audit(site, o = {}) {
   const weak = indexable.filter((p) => p.inlinks <= 1 && p !== homePage && p.depth > 0);
   if (weak.length && htmlPages.length > 5) add(C, 'info', 'few-inlinks', 'Pages with only one internal link pointing to them', '', weak.map((p) => p.url), 'Add contextual links from related pages.');
 
+  const paramPages = indexable.filter((p) => new URL(p.url).search);
+  if (paramPages.length) add(C, 'warning', 'param-urls', 'URLs with query parameters are indexable', 'Filter, sort and tracking parameters create near-identical copies of a page. Each of these declares itself canonical (or has no canonical).', paramPages.map((p) => p.url), 'Point the canonical at the clean URL, or noindex filter and sort variants.');
+
   // ---------- on-page ----------
   const P = 'On-page';
   const urlsOf = (arr) => arr.map((p) => p.url);
@@ -203,6 +207,17 @@ export async function audit(site, o = {}) {
     if (!homePage.org.sameAs.length) add(S, 'warning', 'sameas', 'Organization schema has no sameAs links', 'sameAs ties the site to its official profiles so engines resolve one entity.', [homeUrl], 'List the official LinkedIn, X, GitHub, Crunchbase and review-platform profile URLs in sameAs.');
     if (!homePage.org.logo) add(S, 'info', 'org-logo', 'Organization schema has no logo', '', [homeUrl], 'Add a logo URL to the Organization markup.');
   }
+  if (homePage.org) {
+    if (!homePage.org.id) add(S, 'info', 'org-id', 'Organization schema has no @id', 'A stable @id (for example https://yoursite.com/#organization) lets every other page and schema block refer to the same entity.', [homeUrl], 'Add "@id" to the Organization and reference it from Article publisher and WebSite publisher.');
+    const same = homePage.org.sameAs.filter((u) => /^https?:/.test(u));
+    const own = same.filter((u) => { try { return bareHost(new URL(u).hostname) === host; } catch { return false; } });
+    if (own.length) add(S, 'warning', 'sameas-self', 'sameAs lists your own site', 'sameAs must point at other sites\' profiles of the same entity. A wrong URL here can make engines merge two different entities.', own, 'Remove these from sameAs; keep only official third-party profiles.');
+    const sameRes = await mapLimit(same.filter((u) => !own.includes(u)).slice(0, 12), 4, (u) => get(u, { timeout: 10000, maxBytes: 1000 }));
+    const dead = same.filter((u) => !own.includes(u)).slice(0, 12).filter((u, i) => [404, 410].includes(sameRes[i].status) || /ENOTFOUND/.test(sameRes[i].error || ''));
+    if (dead.length) add(S, 'warning', 'sameas-dead', 'sameAs links to profiles that no longer exist', '', dead, 'Fix or remove the dead profile URLs.');
+  }
+  const badPeople = htmlPages.flatMap((p) => p.people.filter((x) => x.sameAs.some((u) => { try { return bareHost(new URL(u).hostname) === host && new URL(u).pathname === '/'; } catch { return false; } })).map(() => p.url));
+  if (badPeople.length) add(S, 'warning', 'person-sameas', 'A Person schema lists the company homepage in sameAs', 'This tells engines the company site is that person\'s personal site. Use worksFor for the company.', badPeople, 'Move the company URL to worksFor and keep only the person\'s own profiles in sameAs.');
   const longform = indexable.filter((p) => p.wordCount >= 600 && p !== homePage);
   const articles = longform.filter((p) => p.og.type === 'article' || /\/(blog|articles?|posts?|guides?|news|learn|resources|insights)\//i.test(p.url));
   if ((x = articles.filter((p) => !p.article)).length) add(S, 'info', 'article-schema', 'Articles without Article schema', '', urlsOf(x), 'Add Article/BlogPosting JSON-LD with headline, author (a Person), datePublished and dateModified.');
@@ -210,7 +225,7 @@ export async function audit(site, o = {}) {
 
   // ---------- AI search ----------
   const A = 'AI search';
-  if ((x = htmlPages.filter((p) => p.spaShell)).length) add(A, 'critical', 'js-only', 'Content is invisible without JavaScript', `These pages contain almost no text in the raw HTML (${x[0].rawWords} words on the first). ChatGPT, Claude and Perplexity crawlers do not run JavaScript, so they see a blank page.`, urlsOf(x), 'Render pages on the server (SSR) or pre-render them at build time (SSG).');
+  if ((x = htmlPages.filter((p) => p.spaShell && !p.noindex)).length) add(A, x.includes(homePage) || x.length / htmlPages.length > 0.2 ? 'critical' : 'warning', 'js-only', 'Content is invisible without JavaScript', `These pages contain almost no text in the raw HTML (${x[0].rawWords} words on the first). ChatGPT, Claude and Perplexity crawlers do not run JavaScript, so they see a blank page.`, urlsOf(x), 'Render pages on the server (SSR) or pre-render them at build time (SSG).');
   if (robots) {
     const blocked = SEARCH_BOTS.filter(([n]) => !robotsAllowed(robots, n, '/')).map(([n, , what]) => `${n} (${what})`);
     if (blocked.length) add(A, 'critical', 'ai-bots-robots', 'robots.txt blocks search and answer-engine crawlers', `Blocked: ${blocked.join(', ')}. The site cannot be cited by those products.`, [origin + '/robots.txt'], 'Allow these user agents in robots.txt. Blocking training-only bots (GPTBot, ClaudeBot, Google-Extended) is a separate choice.');
@@ -225,6 +240,24 @@ export async function audit(site, o = {}) {
     if ((x = longform.filter((p) => p.questionHeadings === 0)).length) add(A, 'info', 'question-headings', 'Long-form pages with no question-style headings', 'Answer engines split a prompt into sub-questions and pull the passage under the matching heading.', urlsOf(x), 'Phrase H2/H3s as the questions buyers ask and answer each in the first 1–2 sentences below it.');
     if ((x = longform.filter((p) => !p.hasTable)).length) add(A, 'info', 'tables', 'Long-form pages with no table', 'Comparisons in real HTML tables are easier for engines to extract than prose.', urlsOf(x), 'Where the page compares options, add a factual table.');
   }
+
+  // Passage-level checks on long-form pages: is each block liftable as an answer?
+  const slowAnswers = longform.filter((p) => { const q = p.passages.filter((x) => x.question); return q.length >= 2 && q.filter((x) => x.firstWords < 8 || x.firstWords > 110).length / q.length > 0.5; });
+  if (slowAnswers.length) add(A, 'warning', 'answer-first', 'Question headings are not followed by a direct answer', 'On these pages most paragraphs under a question heading are too short or too long to stand alone as the answer.', urlsOf(slowAnswers), 'Open each section with a 1–3 sentence answer to its heading, then add detail.');
+  const unsourced = articles.filter((p) => p.stats >= 3 && p.unsourcedStats / p.stats > 0.6);
+  if (unsourced.length) add(A, 'warning', 'unsourced-stats', 'Figures stated without a source beside them', 'Most numeric claims on these pages have no link in the same paragraph. Engines attach a citation to the nearest claim, and unsupported numbers reduce trust.', urlsOf(unsourced), 'Link each figure to its primary source in the same sentence, or remove it.');
+  if ((x = articles.filter((p) => !p.hasRisks)).length) add(A, 'info', 'no-limits', 'Articles with no risks or limitations section', '', urlsOf(x), 'Add a short "risks, limitations, or when not to use" section with concrete thresholds.');
+  const ageDays = (d) => (Date.now() - new Date(d)) / 864e5;
+  const stale = articles.filter((p) => p.modified && ageDays(p.modified) > 90);
+  if (stale.length) add(T, 'info', 'stale', 'Articles not updated in over 90 days', 'Freshness matters most for answer engines. Oldest first.', urlsOf(stale.sort((a, b) => new Date(a.modified) - new Date(b.modified))), 'Recheck figures against their sources, update what changed, and bump dateModified.');
+  if ((x = articles.filter((p) => !p.modified)).length) add(T, 'info', 'undated', 'Articles with no published or updated date', '', urlsOf(x), 'Show a date on the page and in Article schema (datePublished, dateModified).');
+  if ((x = articles.filter((p) => !p.authorVisible)).length) add(T, 'warning', 'no-author', 'Articles with no named author', 'Anonymous content fails the basic experience and expertise test.', urlsOf(x), 'Add a real author with a bio page, and Person schema linked from the article.');
+
+  // Meaning-level checks
+  const sem = semantics(indexable);
+  if (sem.duplicates.length) add(T, 'warning', 'near-duplicates', 'Pages that are more than 40% identical', 'Near-duplicate pages are the signature of scaled, templated content.', sem.duplicates.flatMap((d) => [`${d.a} ≈ ${d.b} (${Math.round(d.overlap * 100)}%)`]), 'Merge them into one page with a redirect, or rewrite each around data only it has.');
+  if (sem.competing.length) add(T, 'info', 'cannibalisation', 'Pages competing for the same topic', 'Two pages about one subject split clicks and links between them.', sem.competing.map((d) => `${d.a} ↔ ${d.b}`), 'Give each a distinct angle and intent, or merge and redirect.');
+  if (sem.offTopic.length) add(T, 'info', 'off-topic', 'Pages far from the site\'s core subject', `Estimated from the words on each page. The site centres on: ${sem.coreTerms.join(', ')}.`, sem.offTopic.map((p) => p.url), 'Check each: improve and connect it to the core topic, or prune it. Legal and contact pages are expected here and can be ignored.');
 
   // ---------- performance ----------
   const F = 'Performance';
@@ -284,7 +317,7 @@ export async function audit(site, o = {}) {
     manual('Google Business Profile claimed (if you serve a local area)', 'https://business.google.com'),
   ];
 
-  const strip = ({ links, headers, headings, ...p }) => ({ ...p, outlinks: links?.length });
+  const strip = ({ links, headers, headings, text, passages, people, ...p }) => ({ ...p, outlinks: links?.length });
   return {
     site: homeUrl, host, generatedAt: new Date().toISOString(),
     stats: { crawled: all.length, htmlPages: htmlPages.length, indexable: indexable.length, truncated, sitemapUrls: sitemap.urls.length, avgWords: Math.round(indexable.reduce((n, p) => n + p.wordCount, 0) / (indexable.length || 1)), homeMs: home.ms },
@@ -293,6 +326,7 @@ export async function audit(site, o = {}) {
     botAccess, analytics, llmsTxt: llms.status === 200 && !/<html/i.test(llms.body),
     psi: psi?.ok ? psi : { ok: false, error: psi?.error || 'skipped' },
     home: { title: homePage.title, description: homePage.description, h1: homePage.h1[0] || '', org: homePage.org, ogImage: homePage.og.image, schemaTypes: homePage.schemaTypes },
+    semantics: { focus: sem.focus, coreTerms: sem.coreTerms, linkIdeas: sem.linkIdeas.slice(0, 60) },
     topPages: [...htmlPages].sort((a, b) => b.pr - a.pr).slice(0, 10).map((p) => ({ url: p.url, score: +p.pr.toFixed(4), inlinks: p.inlinks })),
     pages: all.map(strip),
   };

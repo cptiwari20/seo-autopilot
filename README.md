@@ -2,7 +2,7 @@
 
 Give it a website. It checks everything that decides whether the site can rank in Google and be cited by AI answer engines, fixes what can be fixed in code, drafts content that passes a quality gate, and leaves you a short list of the few things only you can do.
 
-Open source, MIT. One dependency. No paid API required.
+Open source, MIT. No paid API required for the audit; the AI-visibility check uses your own model API keys.
 
 ```bash
 npx github:cptiwari20/seo-autopilot run https://yoursite.com
@@ -19,6 +19,15 @@ That writes a `seo/` folder:
 | `KEYWORDS.md` | Keyword ideas grouped by buyer intent |
 | `COMPETITORS.md` | Side-by-side with competitors, and the topics they cover that you do not |
 | `LISTINGS.md` | The directories and review sites that fit your product, with one consistent submission pack |
+| `history.json` | Score and open issues per run, so each report says what changed |
+
+Three more reports appear when you give it the data:
+
+| Command | File | What it is |
+|---|---|---|
+| `seo visibility` | `VISIBILITY.md` | How often each AI engine names you for your buyers' questions, share of voice against rivals, and the sites behind answers that named a rival and not you |
+| `seo gsc` | `SEARCH-CONSOLE.md` | Queries ranking 5–20 (fastest wins), pages that rank but do not get clicked, pages with no impressions |
+| `seo logs` | `CRAWLERS.md` | Which crawlers visited, which were refused, and visits arriving from ChatGPT, Perplexity, Claude, Gemini and Copilot |
 
 ## Hands-off mode: connect a repository
 
@@ -61,6 +70,9 @@ The skill runs the audit, fixes the code for your framework (Next.js, Astro, Nux
 - **AI search:** whether content exists without JavaScript (ChatGPT, Claude and Perplexity crawlers do not run it), whether robots.txt or the firewall blocks OAI-SearchBot, PerplexityBot, Claude-SearchBot and others, question-style headings, tables.
 - **Performance:** PageSpeed Insights lab scores, real-user Core Web Vitals when available, accessibility, server response time.
 - **Tracking and setup:** analytics tag, Search Console and Bing verification.
+- **Meaning:** pages more than 40% identical, pages competing for one topic, pages far from the site's core subject, related pages that do not link to each other.
+- **Passages:** question headings with no direct answer beneath them, figures with no source beside them, articles with no author, no date, no limitations section, or no update in 90 days.
+- **Entity:** Organization `@id`, dead or wrong `sameAs` links, Person schema pointing at the company site.
 - **Authority:** Tranco rank, Open PageRank, domain age, Wikidata entity.
 
 ## Commands
@@ -73,14 +85,46 @@ seo keywords <seed> ...    Keyword ideas from Google Autocomplete, by intent
 seo compare <rival> ...    Competitor comparison and content gaps
 seo lint <post.md> ...     Quality gate for Markdown posts (exit 1 on failure)
 seo listings               Directory tracker from seo/brand.json
+seo visibility             AI engines: mention rate, share of voice, citation gap (paid per call)
+seo gsc [Queries.csv ...]  Search Console findings from CSV exports or a service account
+seo logs <access.log ...>  Crawler activity and AI-assistant referrals from server logs
+seo vet <domain> ...       Check a site before pitching or listing on it
 seo init [url]             Wire up a repository
 ```
 
-Options: `--max-pages N`, `--out DIR`, `--no-psi`, `--no-external`, `--json`.
+Options: `--max-pages N`, `--out DIR`, `--no-psi`, `--no-external`, `--json`, `--runs N`, `--engines claude,perplexity`, `--yes`.
+
+## AI visibility
+
+Add the questions your buyers ask to `seo.config.json` as `prompts`, then:
+
+```bash
+npx github:cptiwari20/seo-autopilot visibility
+```
+
+Each question is asked several times per engine (default 3), because the same question returns different brands on different runs. The report gives rates, keeps a history, and lists the citation gap per engine.
+
+| Engine | Needs | Status |
+|---|---|---|
+| Claude | `ant auth login` or `ANTHROPIC_API_KEY` | Built on the official SDK with web search |
+| Perplexity | `PERPLEXITY_API_KEY` | Written from the public API docs, not yet run against a live key |
+| ChatGPT | `OPENAI_API_KEY` | Same |
+| Gemini | `GEMINI_API_KEY` | Same |
+
+Models are overridable with `SEO_CLAUDE_MODEL`, `SEO_PERPLEXITY_MODEL`, `SEO_OPENAI_MODEL`, `SEO_GEMINI_MODEL`. Every call is billed to your account; the command prints the call count first and asks for `--yes` above 60. API answers approximate, but do not exactly match, what the consumer apps show.
+
+## Search Console and server logs
+
+```bash
+seo gsc Queries.csv Pages.csv      # exports from Search Console → Performance → Export
+seo logs /var/log/nginx/access.log*
+```
+
+For automatic Search Console access, create a Google service account, add its email as a user on the property, and set `GOOGLE_APPLICATION_CREDENTIALS` to the key file. Logs can be Apache or Nginx combined format, or JSON lines from Cloudflare or Vercel.
 
 ## The content quality gate
 
-`seo lint` fails a post unless it has a named author, at least 700 words, question-style headings, a direct answer opening every section, three outside sources, two internal links, a risks-and-limitations section, no placeholder text, under 40% overlap with any other post, and no more posts in the same week than `maxPostsPerWeek`. These are the traits of pages that get cited, and the opposite of the scaled content Google's spam updates remove. Add it to CI to block low-quality drafts.
+`seo lint` fails a post unless it has a named author, a stated original contribution, at least 700 words, question-style headings, a direct answer opening every section, three outside sources, two internal links, a risks-and-limitations section, no placeholder text, under 40% overlap with any other post, no self-ranking "best of" list, no padded FAQ, and no more posts in the same week than `maxPostsPerWeek`. These are the traits of pages that get cited, and the opposite of the scaled content Google's spam updates remove. Add it to CI to block low-quality drafts.
 
 ## What it does not do
 
@@ -90,6 +134,9 @@ Options: `--max-pages N`, `--out DIR`, `--no-psi`, `--no-external`, `--json`.
 - **It does not publish.** Its work ends at a pull request.
 - **Keyword ideas have no search volumes.** Those need a paid API or your own Search Console data.
 - **It does not buy or exchange links.**
+- **It does not render JavaScript.** It reads the raw HTML, which is exactly what non-Google AI crawlers see, but it cannot diff that against the rendered page.
+- **Topical focus and duplicate detection use word statistics, not an embedding model.** Good for spotting problems and comparing runs; not a measure Google publishes.
+- **No backlink index and no sentiment scoring.** The visibility report quotes how engines describe you instead of scoring it.
 - **The crawler-access test sends each bot's user-agent from your machine.** A firewall that checks crawler IP addresses can still behave differently for the real bot.
 
 ## Configuration
@@ -103,12 +150,14 @@ Options: `--max-pages N`, `--out DIR`, `--no-psi`, `--no-external`, `--json`.
   "maxPages": 100,
   "keywords": ["invoice software for freelancers"],
   "competitors": ["https://rival-one.com", "https://rival-two.com"],
+  "competitorNames": ["Rival One", "Rival Two"],
+  "prompts": ["best invoicing tool for freelancers", "how do I chase late invoices automatically"],
   "maxPostsPerWeek": 2,
   "postsPerRun": 1
 }
 ```
 
-Leave `keywords` and `competitors` empty and the agent fills them in on its first run.
+Leave `keywords`, `competitors` and `prompts` empty and the agent fills them in on its first run.
 
 ## Development
 

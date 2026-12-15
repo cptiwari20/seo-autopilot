@@ -53,6 +53,7 @@ export function init(cwd, { site, force = false } = {}) {
     maxPages: 100,
     keywords: [],
     competitors: [],
+    prompts: [],
     maxPostsPerWeek: 2,
     postsPerRun: 1,
   }, null, 2) + '\n');

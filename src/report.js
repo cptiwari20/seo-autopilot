@@ -14,12 +14,14 @@ function findingMd(f) {
   return s;
 }
 
-export function todoMarkdown(a) {
+export function todoMarkdown(a, x = {}) {
   const agent = sorted(a.findings.filter((f) => f.owner === 'agent'));
   const you = sorted(a.findings.filter((f) => f.owner === 'you'));
   const manual = a.checklist.filter((c) => c.status === 'manual');
   let md = `# SEO to-do for ${a.host}\n\nScore: **${a.overall}/100** · ${a.stats.crawled} URLs crawled · ${a.generatedAt.slice(0, 10)}\n\n`;
+  if (x.delta) md += `**Since ${x.delta.since}:** score ${x.delta.from} → ${a.overall}.${x.delta.added.length ? ` New: ${x.delta.added.join('; ')}.` : ''}${x.delta.fixed.length ? ` Resolved: ${x.delta.fixed.join('; ')}.` : ''}\n\n`;
   md += `## The agent can fix these in the code (${agent.length})\n\n${agent.map(findingMd).join('') || 'Nothing open.\n'}\n`;
+  if (x.stale?.length) md += `\n## Refresh queue (${x.stale.length} posts older than 90 days)\n\nRecheck every figure against its source, update what changed, set the updated date.\n\n${x.stale.slice(0, 15).map((s) => `- [ ] ${s.file} — ${s.ageDays} days`).join('\n')}\n\n`;
   md += `## These need you (${you.length + manual.length})\n\nAccounts, DNS, firewall rules and sign-offs an agent cannot or should not do alone.\n\n${you.map(findingMd).join('')}`;
   md += manual.map((c) => `- [ ] **${c.label}**\n  - ${c.how}\n`).join('');
   return md;
@@ -46,6 +48,8 @@ export function reportMarkdown(a, x = {}) {
     const fs = sorted(a.findings.filter((f) => f.category === c));
     if (fs.length) md += `\n## ${c}\n\n${fs.map(findingMd).join('')}`;
   }
+  if (a.semantics?.focus != null) md += `\n## Topical focus\n\nThe site's pages centre on: **${a.semantics.coreTerms.join(', ')}**. Average closeness of pages to that centre: ${a.semantics.focus} (0–1; estimated from page text, useful for comparing runs, not as an absolute).\n`;
+  if (a.semantics?.linkIdeas?.length) md += `\n## Internal links worth adding\n\nRelated pages that do not link to each other.\n\n${a.semantics.linkIdeas.slice(0, 30).map((l) => `- ${l.from} → ${l.to}`).join('\n')}\n`;
   md += `\n## Pages the site's own links treat as most important\n\n${a.topPages.map((p) => `- ${p.url} (${p.inlinks} internal links in)`).join('\n')}\n`;
   return md;
 }
