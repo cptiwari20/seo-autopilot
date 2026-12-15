@@ -120,3 +120,20 @@ test('lint blocks self-ranking best-of lists and posts with nothing original', (
   assert.ok(r.errors.some((e) => /self-promotional/.test(e)));
   assert.ok(r.errors.some((e) => /original/.test(e)));
 });
+
+test('visibility asks Claude through the Claude Code CLI when it is installed', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seo-cli-'));
+  const fake = path.join(dir, 'claude');
+  fs.writeFileSync(fake, `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 9.9.9; exit 0; fi\necho '{"is_error":false,"result":"Acme is a solid pick.\\\\nSources:\\\\nhttps://acme.com/pricing.\\\\nhttps://reviews.example/top"}'\n`);
+  fs.chmodSync(fake, 0o755);
+  const { execFileSync } = await import('node:child_process');
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', `
+    import { visibility, hasClaudeCli } from ${JSON.stringify(path.resolve('src/visibility.js'))};
+    const r = await visibility({ prompts: ['q'], runs: 2, engines: ['claude'], brand: { name: 'Acme', host: 'acme.com' } });
+    console.log(JSON.stringify({ cli: hasClaudeCli(), e: r.engines[0], err: r.errors }));`], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+  const { cli, e } = JSON.parse(out);
+  assert.equal(cli, true);
+  assert.equal(e.mentionRate, 1);
+  assert.equal(e.citationRate, 1);
+  assert.ok(e.citedDomains.some((d) => d.domain === 'reviews.example'));
+});

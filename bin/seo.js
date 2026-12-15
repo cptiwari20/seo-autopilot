@@ -5,7 +5,7 @@ import { audit } from '../src/audit.js';
 import { authority, keywords, compare, vet } from '../src/research.js';
 import { lintPost, staleContent } from '../src/lint.js';
 import { analyseLogs, logsMarkdown, searchConsole, gscMarkdown } from '../src/telemetry.js';
-import { visibility, visibilityMarkdown, recordVisibility, plan } from '../src/visibility.js';
+import { visibility, visibilityMarkdown, recordVisibility, plan, hasClaudeCli } from '../src/visibility.js';
 import { listings, listingsMarkdown, defaultBrand } from '../src/listings.js';
 import { reportMarkdown, todoMarkdown, checklistMarkdown, keywordsMarkdown, compareMarkdown, reportHtml } from '../src/report.js';
 import { init } from '../src/init.js';
@@ -28,7 +28,8 @@ const HELP = `seo-autopilot — one command to check everything that decides whe
 
 Options: --max-pages N   --out DIR   --no-psi   --no-external   --json   --force   --runs N   --engines a,b   --yes
 Env:     PSI_API_KEY (PageSpeed), OPR_API_KEY (Open PageRank). Both free, both optional.
-         Visibility: Claude credentials, PERPLEXITY_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY (any subset; paid per call).
+         Visibility: Claude needs no key where Claude Code is installed and signed in (else ANTHROPIC_API_KEY);
+         PERPLEXITY_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY add those engines (paid per call).
          Search Console API: GOOGLE_APPLICATION_CREDENTIALS pointing at a service account key.
 Config:  seo.config.json in the current folder (created by "seo init").`;
 
@@ -180,7 +181,7 @@ try {
     const runs = +(flags.runs || cfg.visibilityRuns || 3);
     const engines = typeof flags.engines === 'string' ? flags.engines.split(',') : cfg.engines;
     const p = plan({ prompts, runs, engines });
-    console.error(`  ${p.calls} paid API calls: ${prompts.length} questions × ${runs} runs × ${p.engines.join(', ')}`);
+    console.error(`  ${p.calls} model calls: ${prompts.length} questions × ${runs} runs × ${p.engines.join(', ')}${p.engines.includes('claude') ? (hasClaudeCli() ? ' (Claude via your Claude Code sign-in)' : ' (Claude via API)') : ''}`);
     if (p.calls > 60 && !flags.yes) fail(`That is ${p.calls} calls. Rerun with --yes to confirm, or lower --runs.`);
     const r = await visibility({ prompts, brand, competitors: rivals, runs, engines, log });
     if (flags.json) console.log(JSON.stringify(r, null, 2));
@@ -223,7 +224,7 @@ try {
     r.wrote.forEach((l) => console.log(l));
     console.log(`\nFramework: ${r.framework} · content folder: ${r.contentDir}`);
     if (r.warning) console.log(`Warning: ${r.warning}`);
-    console.log('\nNext: commit these files, add the ANTHROPIC_API_KEY secret to the repo, and allow Actions to open pull requests\n(Settings → Actions → General → Workflow permissions). Details in the README.');
+    console.log('\nNo API key is needed to use this from Claude Code: open this folder there and ask it to "do SEO for this site".\nFor the weekly GitHub run: commit these files, run `claude setup-token` and save the result as the repo secret\nCLAUDE_CODE_OAUTH_TOKEN (or use ANTHROPIC_API_KEY), and allow Actions to open pull requests. Details in the README.');
   } else fail(`Unknown command "${cmd}". Run "seo help".`);
 } catch (e) {
   fail(e.message);

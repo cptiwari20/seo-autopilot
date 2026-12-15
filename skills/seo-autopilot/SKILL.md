@@ -15,6 +15,8 @@ npx --yes github:cptiwari20/seo-autopilot <command>
 
 Below, `seo` means that command.
 
+You are already running on the user's Claude sign-in. Nothing in this skill needs an Anthropic API key, and you must not ask for one. `seo visibility` asks Claude through the same sign-in when Claude Code is installed; other engines are optional and only used if their keys are already set.
+
 ## What you may do alone, and what needs the user
 
 Do without asking: run audits, edit code and content **on a branch**, research, draft posts, prepare listing packs.
@@ -41,7 +43,7 @@ Mistakes published to a site stay in Google and in AI answers for months. A revi
 5. **Write.** Draft the next posts from the topical map into the config's `contentDir`, no more than `postsPerRun`. Follow [references/content-rules.md](references/content-rules.md) exactly. Run `seo lint <file>` and revise until it passes. Never weaken a rule to get a pass.
 6. **Listings.** Complete `seo/brand.json` from facts found in the repo and on the site; leave unknown fields empty. Set `productType` to what the business is (`saas`, `ai`, `dev-tool`, `mobile`, `ecommerce`, `ecommerce-app`, `agency`, `local`, `extension`, `wordpress`) so the right directories are chosen. Run `seo listings`. Add any profile URLs already present in the site footer to `seo/listings.json`. If the homepage has Organization schema, keep its `sameAs` equal to the live profiles.
    Then the off-site work, which decides AI answers more than anything on the site:
-   - If `seo/VISIBILITY.md` exists, take each engine's citation gap, check the candidates with `seo vet <domains>`, drop anything marked `avoid`, and write `seo/OUTREACH.md`: for each remaining site, the page that names rivals, why the brand belongs there, and a short pitch for the user to send. Running `seo visibility` costs money per call; run it only when the user asks or the workflow does.
+   - If `seo/VISIBILITY.md` exists, take each engine's citation gap, check the candidates with `seo vet <domains>`, drop anything marked `avoid`, and write `seo/OUTREACH.md`: for each remaining site, the page that names rivals, why the brand belongs there, and a short pitch for the user to send. `seo visibility` makes many model calls (questions × runs × engines) and uses the user's plan allowance or API credit; run it only when the user asks or the workflow does, and tell them the call count first.
    - Write `seo/REVIEW-REQUEST.md` once: a short message the user can send customers after a real milestone, asking them to mention their use case and the integrations they rely on.
 7. **Verify.** Build the project if a build command exists. Rerun `seo audit` only if the changes are deployed somewhere you can reach; otherwise say plainly that the fixes are unverified until deployed.
 8. **Hand off.** Commit on a branch named `seo-autopilot/<date>` and open a pull request if the user has asked you to commit or push; otherwise leave the changes uncommitted. End with the hand-off below.
@@ -51,6 +53,10 @@ Mistakes published to a site stay in Google and in AI answers for months. A revi
 The audit has already run. Do steps 3, 5 and 6 only, plus step 4 if the config is still empty. Edit files; do not commit or push. Rewrite the top of `seo/TODO.md` with a short "What changed in this run" section listing each fix and each draft, so it becomes the pull request description.
 
 Work the "Refresh queue" in `seo/TODO.md` oldest first, one or two posts per run: for each, check its figures and dates against their sources, update what has changed, bump the `updated` date, and note the change at the bottom of the post.
+
+## Keeping it running
+
+After the first full run, offer once to make it weekly, and let the user choose: a Claude Code scheduled task (`/schedule`, runs on their plan), or the GitHub workflow that `seo init` added, which needs the repository secret `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` (or `ANTHROPIC_API_KEY`). Creating the secret is theirs to do.
 
 ## Hand-off
 

@@ -2,7 +2,7 @@
 
 Give it a website. It checks everything that decides whether the site can rank in Google and be cited by AI answer engines, fixes what can be fixed in code, drafts content that passes a quality gate, and leaves you a short list of the few things only you can do.
 
-Open source, MIT. No paid API required for the audit; the AI-visibility check uses your own model API keys.
+Open source, MIT. It runs inside Claude Code on your Claude sign-in; no Anthropic API key is needed. The audit itself needs no account at all.
 
 ```bash
 npx github:cptiwari20/seo-autopilot run https://yoursite.com
@@ -29,37 +29,45 @@ Three more reports appear when you give it the data:
 | `seo gsc` | `SEARCH-CONSOLE.md` | Queries ranking 5–20 (fastest wins), pages that rank but do not get clicked, pages with no impressions |
 | `seo logs` | `CRAWLERS.md` | Which crawlers visited, which were refused, and visits arriving from ChatGPT, Perplexity, Claude, Gemini and Copilot |
 
-## Hands-off mode: connect a repository
+## Let Claude do the work (no API key)
 
-In the repository that holds your site:
+The agent is a Claude Code skill, so the simplest way to use it is with your existing Claude sign-in. In the repository that holds your site:
 
 ```bash
 npx github:cptiwari20/seo-autopilot init https://yoursite.com
 ```
 
-This adds three things: `seo.config.json`, a weekly GitHub workflow, and the agent skill in `.claude/skills/`. Then:
+This adds `seo.config.json`, the agent skill in `.claude/skills/`, and a weekly GitHub workflow. Then open the folder in Claude Code and say **"do SEO for this site"**.
 
-1. Commit and push those files.
-2. Add the repository secret `ANTHROPIC_API_KEY` (Settings → Secrets and variables → Actions).
-3. Allow the workflow to open pull requests (Settings → Actions → General → Workflow permissions → "Allow GitHub Actions to create and approve pull requests").
+Claude runs the audit, fixes the code for your framework (Next.js, Astro, Nuxt, SvelteKit, Remix, Hugo, Jekyll, Eleventy, static HTML), picks seed keywords and competitors, builds a topical map, writes posts that pass the quality gate, prepares listings, and ends with the short list of things only you can do. It all runs on your Claude plan.
 
-Every Monday the workflow audits the live site, the agent fixes what it can in the code and drafts posts in Markdown, and **one pull request** arrives for you to review. Nothing reaches the live site until you merge it. Without the API key the workflow still runs the audit and opens a pull request with the reports.
-
-Optional free keys, as repository secrets or environment variables:
-
-- `PSI_API_KEY`: makes the PageSpeed Insights check reliable ([get one](https://developers.google.com/speed/docs/insights/v5/get-started)).
-- `OPR_API_KEY`: adds an Open PageRank link score ([get one](https://www.domcop.com/openpagerank/)).
-
-## Use it as a Claude Code skill
-
-After `init`, open the repository in Claude Code and say "do SEO for this site". Or install it everywhere:
+To install the skill for every project instead:
 
 ```
 /plugin marketplace add cptiwari20/seo-autopilot
 /plugin install seo-autopilot@seo-autopilot
 ```
 
-The skill runs the audit, fixes the code for your framework (Next.js, Astro, Nuxt, SvelteKit, Remix, Hugo, Jekyll, Eleventy, static HTML), picks seed keywords and competitors, builds a topical map, writes posts, prepares listings, and ends with a hand-off list.
+### Make it weekly
+
+Pick one.
+
+**A. Claude Code scheduled task.** In Claude Code, run `/schedule` and ask for: every Monday, run the seo-autopilot skill in weekly mode on this repository and open a pull request. It runs on your Claude plan. Scheduled tasks are a research preview and need a paid Claude plan.
+
+**B. GitHub Actions on your Claude plan.** The workflow `init` added does the same thing on GitHub:
+
+1. Commit and push the files `init` created.
+2. Run `claude setup-token` on your machine and save the token it prints as the repository secret `CLAUDE_CODE_OAUTH_TOKEN` (Settings → Secrets and variables → Actions).
+3. Allow the workflow to open pull requests (Settings → Actions → General → Workflow permissions → "Allow GitHub Actions to create and approve pull requests").
+
+**C. GitHub Actions with an API key.** Same as B, with the secret `ANTHROPIC_API_KEY` instead. Use this if you have no Claude plan or prefer metered billing.
+
+Whichever you pick, each Monday the live site is audited, the agent fixes what it can and drafts posts in Markdown, and **one pull request** arrives for you to review. Nothing reaches the live site until you merge it. With no Claude secret at all, the workflow still runs the audit and opens a pull request with the reports.
+
+Optional free keys, as repository secrets or environment variables:
+
+- `PSI_API_KEY`: makes the PageSpeed Insights check reliable ([get one](https://developers.google.com/speed/docs/insights/v5/get-started)).
+- `OPR_API_KEY`: adds an Open PageRank link score ([get one](https://www.domcop.com/openpagerank/)).
 
 ## What it checks
 
@@ -106,12 +114,12 @@ Each question is asked several times per engine (default 3), because the same qu
 
 | Engine | Needs | Status |
 |---|---|---|
-| Claude | `ant auth login` or `ANTHROPIC_API_KEY` | Built on the official SDK with web search |
+| Claude | Nothing, where Claude Code is installed and signed in. Otherwise `ANTHROPIC_API_KEY` or `ant auth login` | Claude Code route tested with a stand-in CLI only; SDK route not yet run against a live key |
 | Perplexity | `PERPLEXITY_API_KEY` | Written from the public API docs, not yet run against a live key |
 | ChatGPT | `OPENAI_API_KEY` | Same |
 | Gemini | `GEMINI_API_KEY` | Same |
 
-Models are overridable with `SEO_CLAUDE_MODEL`, `SEO_PERPLEXITY_MODEL`, `SEO_OPENAI_MODEL`, `SEO_GEMINI_MODEL`. Every call is billed to your account; the command prints the call count first and asks for `--yes` above 60. API answers approximate, but do not exactly match, what the consumer apps show.
+Models are overridable with `SEO_CLAUDE_MODEL`, `SEO_PERPLEXITY_MODEL`, `SEO_OPENAI_MODEL`, `SEO_GEMINI_MODEL`. Through Claude Code the calls count against your plan's usage; through an API key they are billed per call. The command prints the call count first and asks for `--yes` above 60. Set `SEO_CLAUDE_VIA=api` to force the API route. API answers approximate, but do not exactly match, what the consumer apps show.
 
 ## Search Console and server logs
 

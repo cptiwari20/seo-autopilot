@@ -20,7 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      HAS_CLAUDE: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      # Either secret works. CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) runs on your Claude plan, no API key.
+      HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
       PSI_API_KEY: ${{ secrets.PSI_API_KEY }}
       OPR_API_KEY: ${{ secrets.OPR_API_KEY }}
     steps:
@@ -33,21 +34,27 @@ jobs:
       - name: Audit the live site
         run: npx --yes __PKG__ run
 
-      # Paid per call. Runs only in the first week of each month, and only if "prompts" are set in seo.config.json.
+      # Uses model calls. Runs only in the first week of each month, and only if "prompts" are set in seo.config.json.
       - name: AI visibility check (monthly)
         if: env.HAS_CLAUDE == 'true'
         env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          if [ "$(date +%-d)" -le 7 ]; then npx --yes __PKG__ visibility --yes || true; fi
+          if [ "$(date +%-d)" -le 7 ]; then
+            # With only the plan token, Claude is asked through the Claude Code CLI.
+            if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && [ -z "$ANTHROPIC_API_KEY" ]; then npm install --global @anthropic-ai/claude-code; fi
+            npx --yes __PKG__ visibility --yes || true
+          fi
 
       - name: Agent fixes issues and drafts content
         if: env.HAS_CLAUDE == 'true'
         uses: anthropics/claude-code-action@v1
         with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
             Follow the skill in .claude/skills/seo-autopilot/SKILL.md, in "weekly run" mode.

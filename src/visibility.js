@@ -1,9 +1,35 @@
 // AI visibility: ask each answer engine the buyer's questions several times and measure how often the brand is named.
 // One answer proves nothing: the same question gets different brands on different runs, so everything here is a rate.
-// Each engine is used only if its credentials are present. Every call costs money on your own account.
+// Each engine is used only if its credentials are present. API calls are billed to your account;
+// Claude through Claude Code counts against your plan's usage instead.
 import fs from 'node:fs';
 import path from 'node:path';
 import { mapLimit, bareHost } from './util.js';
+import os from 'node:os';
+import { execFile, spawnSync } from 'node:child_process';
+
+// Claude Code on this machine means Claude can be asked through the user's own sign-in (subscription), no API key.
+let cli;
+export const hasClaudeCli = () => (cli ??= process.env.SEO_CLAUDE_VIA === 'api' ? false : spawnSync('claude', ['--version'], { stdio: 'ignore' }).status === 0);
+const urlsIn = (text) => [...new Set((text.match(/https?:\/\/[^\s)\]>"'`]+/g) || []).map((u) => u.replace(/[.,;:]+$/, '')))];
+
+function askClaudeCode(q) {
+  const prompt = `${WRAP(q)}\n\nEnd with a line "Sources:" followed by the full URL of every page you relied on, one per line.`;
+  return new Promise((resolve, reject) => {
+    // Run from a neutral folder so no project instructions or skills colour the answer.
+    execFile('claude', ['-p', prompt, '--output-format', 'json', '--allowedTools', 'WebSearch', '--max-turns', '8'], { cwd: os.tmpdir(), timeout: 240000, maxBuffer: 8e6 }, (err, stdout) => {
+      let d;
+      try {
+        d = JSON.parse(stdout);
+      } catch {
+        return reject(new Error(err ? `Claude Code: ${err.message.split('\n')[0]}` : 'Claude Code returned no JSON'));
+      }
+      if (d.is_error || typeof d.result !== 'string') return reject(new Error(`Claude Code: ${d.subtype || (d.errors || []).join('; ') || d.result || 'run failed'}`));
+      resolve({ text: d.result, urls: urlsIn(d.result) });
+    });
+  });
+}
+
 
 const WRAP = (q) => `${q}\n\nSearch the web and answer the way you would for someone deciding what to buy. Name specific products or companies.`;
 const post = async (url, headers, body) => {
@@ -16,9 +42,11 @@ const post = async (url, headers, body) => {
 export const ENGINES = {
   claude: {
     label: 'Claude',
-    // The Anthropic SDK resolves credentials itself (API key, auth token, or an `ant auth login` profile).
+    // With Claude Code installed, questions go through its sign-in. Otherwise the Anthropic SDK resolves
+    // credentials itself (API key, auth token, or an `ant auth login` profile).
     available: () => true,
     async ask(q) {
+      if (hasClaudeCli()) return askClaudeCode(q);
       const { default: Anthropic } = await import('@anthropic-ai/sdk');
       const client = new Anthropic();
       const messages = [{ role: 'user', content: WRAP(q) }];
@@ -97,12 +125,12 @@ export async function visibility({ prompts, brand, competitors = [], runs = 3, e
     log(`${eng.label}: ${prompts.length} prompts × ${runs} runs`);
     const jobs = prompts.flatMap((q) => Array.from({ length: runs }, () => q));
     let failed = null;
-    const answers = await mapLimit(jobs, 3, async (q) => {
+    const answers = await mapLimit(jobs, id === 'claude' && hasClaudeCli() ? 2 : 3, async (q) => {
       if (failed) return null;
       try {
         return { q, ...(await eng.ask(q)) };
       } catch (e) {
-        failed = /authentication|api[_ ]?key|401/i.test(e.message) ? 'no working credentials (for Claude: run `ant auth login`, or set ANTHROPIC_API_KEY)' : e.message;
+        failed = /authentication|api[_ ]?key|401/i.test(e.message) ? 'no working credentials (for Claude: install Claude Code and sign in, or run `ant auth login`, or set ANTHROPIC_API_KEY)' : e.message;
         return null;
       }
     });
