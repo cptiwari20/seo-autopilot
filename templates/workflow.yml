@@ -1,0 +1,57 @@
+# SEO Autopilot: every Monday it audits the live site, lets the agent fix what it can and draft content,
+# then opens ONE pull request for you to review. Nothing reaches the live site until you merge.
+name: SEO Autopilot
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: seo-autopilot
+  cancel-in-progress: false
+
+jobs:
+  seo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HAS_CLAUDE: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      PSI_API_KEY: ${{ secrets.PSI_API_KEY }}
+      OPR_API_KEY: ${{ secrets.OPR_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Audit the live site
+        run: npx --yes __PKG__ run
+
+      - name: Agent fixes issues and drafts content
+        if: env.HAS_CLAUDE == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Follow the skill in .claude/skills/seo-autopilot/SKILL.md, in "weekly run" mode.
+            The audit has just been run; its results are in the seo/ folder.
+            Edit files only. Do not commit, push, or open a pull request: a later step does that.
+          claude_args: >-
+            --max-turns 80
+            --allowedTools "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Bash(npx --yes __PKG__:*),Bash(git diff:*),Bash(git status:*),Bash(ls:*)"
+
+      - name: Open a pull request for review
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: seo-autopilot/weekly
+          title: 'SEO Autopilot: weekly fixes and drafts'
+          commit-message: 'seo: weekly audit, fixes and content drafts'
+          body-path: seo/TODO.md
+          labels: seo
+          delete-branch: true

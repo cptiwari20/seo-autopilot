@@ -1,0 +1,13 @@
+{
+  "name": "seo-autopilot",
+  "version": "0.1.0",
+  "description": "Open-source SEO + AI-search autopilot: one command audits a site, checks authority, researches keywords and competitors, gates content quality, and hands an agent a to-do list.",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "seo-autopilot": "bin/seo.js", "seo": "bin/seo.js" },
+  "files": ["bin", "src", "data", "templates", "skills", ".claude-plugin"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "keywords": ["seo", "aeo", "geo", "audit", "claude-code", "skill", "agent"],
+  "dependencies": { "cheerio": "^1.0.0" }
+}

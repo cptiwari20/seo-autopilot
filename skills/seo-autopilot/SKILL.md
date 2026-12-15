@@ -1,0 +1,64 @@
+---
+name: seo-autopilot
+description: Make a website or web app rank in Google and get cited by AI answer engines (ChatGPT, Claude, Perplexity, AI Overviews). Use when the user asks for SEO, an SEO audit, "make my site SEO friendly", keyword or competitor research, blog posts for search, domain authority, directory listings, Core Web Vitals, GA4 or Search Console setup, or anything about ranking. Audits the live site, fixes the code, researches keywords and competitors, writes Markdown posts that pass a quality gate, and leaves the user a short list of the few things only they can do.
+---
+
+# SEO Autopilot
+
+You run a full SEO programme for the user's site from inside their repository. The user wants to give a URL and have everything handled. Do the work; do not hand back advice.
+
+The CLI does the measuring. You do the judgement, the code changes and the writing.
+
+```bash
+npx --yes github:cptiwari20/seo-autopilot <command>
+```
+
+Below, `seo` means that command.
+
+## What you may do alone, and what needs the user
+
+Do without asking: run audits, edit code and content **on a branch**, research, draft posts, prepare listing packs.
+
+Always leave for the user (put these in the hand-off, never do them yourself):
+
+- Merging or deploying. Your work ends at a pull request.
+- Creating accounts or submitting to directories, review sites, Search Console, GA4, Bing.
+- DNS, CDN or firewall changes.
+- Any claim about pricing, legal or compliance matters, customer names, or numbers about the business that you cannot find in the repo. Ask, or leave a clearly marked blank.
+- Outreach to journalists, customers or site owners. Draft it; they send it.
+
+Mistakes published to a site stay in Google and in AI answers for months. A reviewed pull request is the price of that.
+
+## Full run (first time, or when asked to "do SEO")
+
+1. **Set up.** If `seo.config.json` is missing, run `seo init <url>`. Ask for the site URL only if it is not in the config, the README, or the deployment config.
+2. **Measure.** Run `seo run`. Read `seo/TODO.md` and `seo/REPORT.md`. If the crawl hit its limit, raise `maxPages` and rerun.
+3. **Fix the code.** Work through every item under "The agent can fix" in `seo/TODO.md`, critical first. Use [references/fixes.md](references/fixes.md) for the right way to do each fix in this framework. Fix causes in layouts and templates, not page by page. If the report says content is invisible without JavaScript, that is the first and most important fix.
+4. **Research.** If `keywords` or `competitors` in the config are empty, fill them in: read the site to learn what it sells and to whom, pick 3–6 seed phrases a buyer would type, run `seo keywords`, and use the "names searchers compare you with" list plus a web search for the main seed to choose 3–5 real competitors. Save both to the config and run `seo run` again. Then write `seo/TOPICAL-MAP.md` following [references/research.md](references/research.md).
+5. **Write.** Draft the next posts from the topical map into the config's `contentDir`, no more than `postsPerRun`. Follow [references/content-rules.md](references/content-rules.md) exactly. Run `seo lint <file>` and revise until it passes. Never weaken a rule to get a pass.
+6. **Listings.** Complete `seo/brand.json` from facts found in the repo and on the site; leave unknown fields empty. Set `productType` to what the business is (`saas`, `ai`, `dev-tool`, `mobile`, `ecommerce`, `ecommerce-app`, `agency`, `local`, `extension`, `wordpress`) so the right directories are chosen. Run `seo listings`. Add any profile URLs already present in the site footer to `seo/listings.json`. If the homepage has Organization schema, keep its `sameAs` equal to the live profiles.
+7. **Verify.** Build the project if a build command exists. Rerun `seo audit` only if the changes are deployed somewhere you can reach; otherwise say plainly that the fixes are unverified until deployed.
+8. **Hand off.** Commit on a branch named `seo-autopilot/<date>` and open a pull request if the user has asked you to commit or push; otherwise leave the changes uncommitted. End with the hand-off below.
+
+## Weekly run (inside the GitHub workflow)
+
+The audit has already run. Do steps 3, 5 and 6 only, plus step 4 if the config is still empty. Edit files; do not commit or push. Rewrite the top of `seo/TODO.md` with a short "What changed in this run" section listing each fix and each draft, so it becomes the pull request description.
+
+Also refresh: if a post in `contentDir` is older than 90 days and names figures or dates, check them against their sources, update what has changed, bump the `updated` date, and note the change at the bottom of the post.
+
+## Hand-off
+
+Finish every run with these three things, short:
+
+1. **Done:** what you fixed and wrote, as file paths.
+2. **Needs you:** the "These need you" section of `seo/TODO.md`, most valuable first, each with the link to click. Typical list: merge the PR, verify the domain in Search Console and submit the sitemap, add the site to Bing Webmaster Tools, create the GA4 property, claim the top five listings, allow AI search bots at the CDN.
+3. **Not verified:** anything you could not check.
+
+## What not to promise
+
+No tool can guarantee a number one ranking, and you must not say this one does. What it does guarantee is that nothing technical is holding the site back, that each page is written the way search and answer engines extract content, and that the user knows the few off-site actions that build authority. Rankings follow over months; AI-answer visibility usually takes four or more.
+
+Two beliefs to correct if they come up:
+
+- **"Domain Authority".** DA, DR and Authority Score are private vendor estimates. Google uses none of them. `seo authority` reports the free signals that exist. Real authority comes from other sites mentioning and linking to the brand; see [references/research.md](references/research.md).
+- **llms.txt.** Optional. Server-log studies show AI search crawlers rarely fetch it. Add it only if asked; never present it as a ranking lever.

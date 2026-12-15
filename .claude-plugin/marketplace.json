@@ -1,0 +1,7 @@
+{
+  "name": "seo-autopilot",
+  "owner": { "name": "seo-autopilot contributors" },
+  "plugins": [
+    { "name": "seo-autopilot", "source": "./", "description": "SEO and AI-search autopilot skill plus CLI." }
+  ]
+}

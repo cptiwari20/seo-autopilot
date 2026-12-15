@@ -1,0 +1,7 @@
+{
+  "name": "seo-autopilot",
+  "version": "0.1.0",
+  "description": "SEO and AI-search autopilot: audits the live site, fixes the code, researches keywords and competitors, writes posts that pass a quality gate, and hands you the few things only you can do.",
+  "license": "MIT",
+  "keywords": ["seo", "aeo", "audit", "content"]
+}
