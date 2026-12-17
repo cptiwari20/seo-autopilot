@@ -130,6 +130,10 @@ seo logs /var/log/nginx/access.log*
 
 For automatic Search Console access, create a Google service account, add its email as a user on the property, and set `GOOGLE_APPLICATION_CREDENTIALS` to the key file. Logs can be Apache or Nginx combined format, or JSON lines from Cloudflare or Vercel.
 
+## Positioning and conversion (software products)
+
+Ranking is only worth something if visitors sign up. For software with a self-serve signup, the skill also applies the method in Wes Bush's [*The Product-Led Playbook*](https://productled.com/book/playbook/why-this-book-exists), summarised in [`references/product-led.md`](skills/seo-autopilot/references/product-led.md). The agent drafts an "obvious choice" statement and an ideal-user profile, audits the homepage offer (result, advantage, assurance, five sections, one clear call to action), the steps from signup to first value, and the pricing page. It keeps a six-step funnel scorecard in `seo/PRODUCT-LED.md`, and spends each weekly run on the steepest drop. If traffic is fine but signups are not, it fixes pages instead of writing more posts. The segment, ideal user, free plan and prices stay your decisions. It never invents results, proof or prices.
+
 ## The content quality gate
 
 `seo lint` fails a post unless it has a named author, a stated original contribution, at least 700 words, question-style headings, a direct answer opening every section, three outside sources, two internal links, a risks-and-limitations section, no placeholder text, under 40% overlap with any other post, no self-ranking "best of" list, no padded FAQ, and no more posts in the same week than `maxPostsPerWeek`. These are the traits of pages that get cited, and the opposite of the scaled content Google's spam updates remove. Add it to CI to block low-quality drafts.

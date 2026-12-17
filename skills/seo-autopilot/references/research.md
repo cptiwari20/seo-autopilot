@@ -2,7 +2,7 @@
 
 ## Choosing seeds and competitors
 
-A seed is two to four words a buyer would type before they know the brand exists ("invoice software for freelancers", not the product name). Pick 3–6. Run `seo keywords "<seed>" "<seed>"`.
+A seed is two to four words a buyer would type before they know the brand exists ("invoice software for freelancers", not the product name). Pick 3–6. For software, take them from the confirmed Obvious Choice Statement in `seo/PRODUCT-LED.md`: the segment and the problem make seeds a smaller site can win; head terms owned by category leaders come last. Run `seo keywords "<seed>" "<seed>"`.
 
 A competitor is a site that ranks for those seeds and sells to the same buyer. Take candidates from the "names searchers compare you with" list and from a web search for the main seed. Skip marketplaces, Wikipedia and review sites. Pick 3–5 and run `seo compare`.
 
@@ -12,8 +12,8 @@ A competitor is a site that ranks for those seeds and sells to the same buyer. T
 
 Write it as a table the weekly run can work down:
 
-| Priority | Page to create or improve | Question it answers | Intent | Why us | Status |
-|---|---|---|---|---|---|
+| Priority | Page to create or improve | Question it answers | Intent | Stage | Why us | Status |
+|---|---|---|---|---|---|---|
 
 Rules:
 
@@ -21,6 +21,7 @@ Rules:
 - Order by intent: **decide** and **compare** pages first (pricing, alternatives, "X vs Y", "best X for [specific buyer]"), then **act** (templates, tools, how-tos tied to the product), then **explain**.
 - Take gap topics from `seo/COMPETITORS.md` only where the site has something real to say.
 - "Why us" must name the original input: data, a screenshot, a worked example. No entry without one.
+- For software, fill **Stage** with the user's stage (Search, Select, Setup, Showcase, Scale; see [product-led.md](product-led.md)). A map without Select and Showcase pages, such as comparisons, pricing and use-case pages that open the product, is unbalanced. Each beginner-level obstacle the user faces deserves a how-to, examples page or template.
 - Prefer one product-led asset (a free calculator, checker, template or dataset) over ten articles. Useful tools earn links; articles rarely do.
 - Mark each row with the page it should link to and from, so new pages are never orphans and never more than three clicks from the homepage.
 
