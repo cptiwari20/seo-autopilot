@@ -64,5 +64,6 @@ export function init(cwd, { site, force = false } = {}) {
     fs.cpSync(skillSrc, skillDst, { recursive: true });
     wrote.push('created  .claude/skills/seo-autopilot/');
   } else wrote.push('kept     .claude/skills/seo-autopilot/');
+  write('.claude/agents/listing-finder.md', fs.readFileSync(path.join(ROOT, 'agents', 'listing-finder.md'), 'utf8'));
   return { ...d, wrote };
 }

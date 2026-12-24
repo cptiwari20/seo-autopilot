@@ -14,6 +14,7 @@
     "data",
     "templates",
     "skills",
+    "agents",
     ".claude-plugin"
   ],
   "engines": {

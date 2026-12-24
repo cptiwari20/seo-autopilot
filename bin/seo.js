@@ -6,7 +6,7 @@ import { authority, keywords, compare, vet } from '../src/research.js';
 import { lintPost, staleContent } from '../src/lint.js';
 import { analyseLogs, logsMarkdown, searchConsole, gscMarkdown } from '../src/telemetry.js';
 import { visibility, visibilityMarkdown, recordVisibility, plan, hasClaudeCli } from '../src/visibility.js';
-import { listings, listingsMarkdown, defaultBrand } from '../src/listings.js';
+import { listings, listingsMarkdown, defaultBrand, readHome, applyProfile } from '../src/listings.js';
 import { reportMarkdown, todoMarkdown, checklistMarkdown, keywordsMarkdown, compareMarkdown, reportHtml } from '../src/report.js';
 import { init } from '../src/init.js';
 import { loadConfig, writeOut, bareHost } from '../src/util.js';
@@ -19,7 +19,8 @@ const HELP = `seo-autopilot — one command to check everything that decides whe
   seo keywords <seed> [...]     Keyword ideas from Google Autocomplete, grouped by intent
   seo compare <rival...>        Side-by-side with competitors plus content gaps (first URL is yours if no config)
   seo lint <post.md> [...]      Quality gate for Markdown posts (exit 1 on failure)
-  seo listings                  Directory and review-site tracker built from seo/brand.json
+  seo listings [url]            Where this business should be listed, ranked by fit and site reputation
+                                (--type saas,ai  --industry health  --region us,in  correct the guess)
   seo visibility                Ask AI engines your buyer questions repeatedly; mention rate, share of voice, citation gap
   seo gsc [Queries.csv ...]     Search Console: quick wins, weak titles, dead pages (CSV exports or service account)
   seo logs <access.log ...>     Server logs: which crawlers came, what they were served, visits from AI assistants
@@ -39,7 +40,7 @@ const args = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a.startsWith('--no-')) flags[a.slice(5)] = false;
-  else if (a.startsWith('--')) flags[a.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') && ['max-pages', 'out', 'runs', 'engines', 'days', 'key'].includes(a.slice(2)) ? argv[++i] : true;
+  else if (a.startsWith('--')) flags[a.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') && ['max-pages', 'out', 'runs', 'engines', 'days', 'key', 'type', 'industry', 'region'].includes(a.slice(2)) ? argv[++i] : true;
   else args.push(a);
 }
 const [cmd, ...rest] = args;
@@ -97,7 +98,7 @@ try {
     const a = await audit(site, auditOpts());
     log('Checking authority signals');
     const brandFile = path.join(out, 'brand.json');
-    const brand = fs.existsSync(brandFile) ? JSON.parse(fs.readFileSync(brandFile, 'utf8')) : defaultBrand(a);
+    const brand = fs.existsSync(brandFile) ? JSON.parse(fs.readFileSync(brandFile, 'utf8')) : defaultBrand(await readHome(site));
     if (!fs.existsSync(brandFile)) writeOut(out, 'brand.json', brand);
     const x = { authority: await authority(a.host, { brand: brand.name }) };
     if (cfg.keywords?.length) {
@@ -167,10 +168,22 @@ try {
     if (results.some((r) => !r.pass)) process.exit(1);
   } else if (cmd === 'listings') {
     const brandFile = path.join(out, 'brand.json');
-    if (!fs.existsSync(brandFile)) fail(`No ${path.relative(process.cwd(), brandFile)} yet. Run "seo run" first.`);
-    const res = await listings(out, JSON.parse(fs.readFileSync(brandFile, 'utf8')), cfg.site ? bareHost(new URL(cfg.site).hostname) : '');
-    writeOut(out, 'LISTINGS.md', listingsMarkdown(res));
-    console.log(`${res.picked.length} directories, ${res.picked.filter((d) => d.status === 'live').length} live → ${path.relative(process.cwd(), out)}/LISTINGS.md`);
+    const saved = readJson(brandFile, null);
+    const site = isUrl(rest[0]) ? rest[0] : cfg.site && cfg.site !== 'https://example.com' ? cfg.site : saved?.url;
+    if (!site) fail('No site given. Pass a URL, e.g. seo listings https://yoursite.com');
+    if (saved?.url && hostOf(saved.url) !== hostOf(site)) fail(`${path.relative(process.cwd(), brandFile)} describes ${hostOf(saved.url)}, not ${hostOf(site)}. Use --out with another folder for a second business.`);
+    if (!saved) log(`Reading ${hostOf(site)}`);
+    const brand = applyProfile(saved || defaultBrand(await readHome(site)), flags);
+    writeOut(out, 'brand.json', brand);
+    const res = await listings(out, brand, hostOf(site));
+    if (flags.json) console.log(JSON.stringify(res, null, 2));
+    else {
+      writeOut(out, 'LISTINGS.md', listingsMarkdown(res));
+      console.log(`${brand.name || hostOf(site)}: ${(brand.productType || []).join(', ')}${brand.industry?.length ? ' · ' + brand.industry.join(', ') : ''}${brand.region?.length ? ' · ' + brand.region.join(', ') : ''}${brand.profileGuessed ? ' (guessed from the homepage; correct with --type, --industry, --region)' : ''}`);
+      for (const d of res.picked.filter((d) => !d.profileUrl && !d.needs).slice(0, 5)) console.log(`  ${String(d.score).padStart(3)}  ${d.name}  ${d.url}`);
+      for (const p of res.problems) console.log(`  ! listings-extra.json: ${p}`);
+      console.log(`${res.picked.length} sites that fit, ${res.picked.filter((d) => d.status === 'live').length} live → ${path.relative(process.cwd(), out)}/LISTINGS.md`);
+    }
   } else if (cmd === 'visibility') {
     const prompts = rest.length ? rest : cfg.prompts || [];
     if (!prompts.length) fail('No buyer questions. Add "prompts": ["best invoicing tool for freelancers", ...] to seo.config.json, or pass them as arguments.');
@@ -218,7 +231,7 @@ try {
     const rs = [];
     for (const d of rest) rs.push(await vet(d));
     if (flags.json) console.log(JSON.stringify(rs, null, 2));
-    else for (const r of rs) console.log(`${r.verdict.toUpperCase().padEnd(9)}${r.domain}  rank ${r.trancoRank ? '#' + r.trancoRank.toLocaleString('en-US') : 'outside top 1M'}${r.openPageRank != null ? `, link score ${r.openPageRank}/10` : ''}${r.flags.length ? ' — ' + r.flags.join('; ') : ''}`);
+    else for (const r of rs) console.log(`${r.verdict.toUpperCase().padEnd(9)}${r.domain}  rank ${r.trancoRank ? '#' + r.trancoRank.toLocaleString('en-US') : r.rankChecked ? 'none' : 'not checked'}${r.openPageRank != null ? `, link score ${r.openPageRank}/10` : ''}${r.flags.length ? ' — ' + r.flags.join('; ') : ''}`);
   } else if (cmd === 'init') {
     const r = init(process.cwd(), { site: isUrl(rest[0]) ? (/^https?:/.test(rest[0]) ? rest[0] : 'https://' + rest[0]) : undefined, force: !!flags.force });
     r.wrote.forEach((l) => console.log(l));

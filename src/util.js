@@ -54,6 +54,21 @@ export async function getJson(url, opts = {}) {
   }
 }
 
+let rankQueue = Promise.resolve();
+/** Tranco popularity rank: a number, null when the domain has none, undefined when the lookup failed.
+ *  Tranco refuses more than about one request a second, so all lookups share one queue. */
+export function trancoRank(host) {
+  const job = rankQueue.then(async () => {
+    for (let i = 0; i < 3; i++) {
+      const r = await getJson(`https://tranco-list.eu/api/ranks/domain/${host}`, { timeout: 12000 });
+      await new Promise((s) => setTimeout(s, r.ok ? 1100 : 2000 * (i + 1)));
+      if (r.ok) return r.data.ranks?.[0]?.rank ?? null; // newest first
+    }
+  });
+  rankQueue = job.catch(() => {});
+  return job;
+}
+
 export async function mapLimit(items, limit, fn) {
   const out = new Array(items.length);
   let i = 0;

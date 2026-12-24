@@ -18,7 +18,7 @@ That writes a `seo/` folder:
 | `REPORT.md` | The full audit in Markdown |
 | `KEYWORDS.md` | Keyword ideas grouped by buyer intent |
 | `COMPETITORS.md` | Side-by-side with competitors, and the topics they cover that you do not |
-| `LISTINGS.md` | The directories and review sites that fit your product, with one consistent submission pack |
+| `LISTINGS.md` | Where your kind of business should be listed, ranked by fit and site reputation, with one consistent submission pack |
 | `history.json` | Score and open issues per run, so each report says what changed |
 
 Three more reports appear when you give it the data:
@@ -92,7 +92,7 @@ seo authority [domain]     Free authority signals
 seo keywords <seed> ...    Keyword ideas from Google Autocomplete, by intent
 seo compare <rival> ...    Competitor comparison and content gaps
 seo lint <post.md> ...     Quality gate for Markdown posts (exit 1 on failure)
-seo listings               Directory tracker from seo/brand.json
+seo listings [url]         Where this business should be listed, ranked (--type, --industry, --region)
 seo visibility             AI engines: mention rate, share of voice, citation gap (paid per call)
 seo gsc [Queries.csv ...]  Search Console findings from CSV exports or a service account
 seo logs <access.log ...>  Crawler activity and AI-assistant referrals from server logs
@@ -101,6 +101,20 @@ seo init [url]             Wire up a repository
 ```
 
 Options: `--max-pages N`, `--out DIR`, `--no-psi`, `--no-external`, `--json`, `--runs N`, `--engines claude,perplexity`, `--yes`.
+
+## Where to get listed
+
+```bash
+npx github:cptiwari20/seo-autopilot listings https://yoursite.com
+```
+
+It reads the homepage, guesses the business type, industry and region, and picks from about 120 directories, review sites and marketplaces. A dentist in Texas and an AI tool get different lists. If the guess is wrong, correct it: `--type local --industry health --region us`.
+
+`LISTINGS.md` puts five sites first. Order comes from fit with the business, then the site's reputation (its Tranco popularity rank), link type and cost. App marketplaces that need an integration you may not have are kept in their own section. Paste a profile URL into `seo/listings.json` once it is live, and the next run checks that it links to you and whether that link is followed or nofollow.
+
+In Claude Code, the **`listing-finder`** agent does the whole job: ask "where should this business be listed?" It checks the guess against the real site, searches for niche directories and the ones your competitors use, vets each with `seo vet`, and adds them through `seo/listings-extra.json`. It never creates accounts, submits anything or buys links.
+
+Maintainers refresh links and ranks with `node scripts/check-directories.mjs`.
 
 ## AI visibility
 

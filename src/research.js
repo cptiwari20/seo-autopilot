@@ -1,5 +1,5 @@
 // Authority signals, keyword ideas and competitor comparison, all from free public sources.
-import { get, getJson, mapLimit, bareHost, normalizeSite, parseRobots, loadSitemaps, words } from './util.js';
+import { get, getJson, trancoRank, mapLimit, bareHost, normalizeSite, parseRobots, loadSitemaps, words } from './util.js';
 import { parsePage } from './page.js';
 
 // ---------- authority ----------
@@ -7,16 +7,16 @@ import { parsePage } from './page.js';
 // Google uses none of them. We report the free signals that exist and never invent a 0-100 number.
 export async function authority(domain, { oprKey = process.env.OPR_API_KEY, brand } = {}) {
   const host = bareHost(domain.replace(/^https?:\/\//, '').split('/')[0]);
-  const [tranco, rdap, opr, wiki] = await Promise.all([
-    getJson(`https://tranco-list.eu/api/ranks/domain/${host}`, { timeout: 12000 }),
+  const [rank, rdap, opr, wiki] = await Promise.all([
+    trancoRank(host),
     getJson(`https://rdap.org/domain/${host}`, { timeout: 12000 }),
     oprKey ? getJson(`https://openpagerank.com/api/v1.0/getPageRank?domains%5B0%5D=${host}`, { headers: { 'API-OPR': oprKey }, timeout: 12000 }) : null,
     getJson(`https://www.wikidata.org/w/api.php?action=wbsearchentities&format=json&language=en&limit=3&search=${encodeURIComponent(brand || host.split('.')[0])}`, { timeout: 12000 }),
   ]);
   const out = { domain: host, signals: [], notes: [] };
-  const rank = tranco.ok ? tranco.data.ranks?.at(-1)?.rank : null;
-  out.trancoRank = rank || null;
-  out.signals.push({ name: 'Tranco popularity rank', value: rank ? `#${rank.toLocaleString('en-US')}` : 'not in the top 1M', hint: 'Research-grade ranking of the most visited domains. Top 1M means real, sustained traffic.' });
+  out.trancoRank = rank ?? null;
+  out.rankChecked = rank !== undefined;
+  out.signals.push({ name: 'Tranco popularity rank', value: rank ? `#${rank.toLocaleString('en-US')}`  : rank === undefined ? 'could not be checked (Tranco did not answer)' : 'not ranked', hint: 'Research-grade ranking of the most visited domains. Top 1M means real, sustained traffic.' });
 
   const reg = rdap.ok ? rdap.data.events?.find((e) => e.eventAction === 'registration')?.eventDate : null;
   if (reg) {
@@ -150,15 +150,26 @@ export async function compare(mySite, competitors) {
 // ---------- vetting a site before pitching or listing on it ----------
 // The paid version of this compares Ahrefs DR, Moz DA, Semrush AS and traffic. The free version asks the same
 // question with what is public: does the site have real visitors, and does it sell links?
+/** Does this page sell links? On a sales page, a price next to "dofollow backlink" counts as well. */
+export function sellsLinksText(html, salesPage = false) {
+  const t = html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  if (/(buy|purchase|order)\s+(a\s+)?(guest post|backlinks?|link insertion)|sponsored posts? (available|accepted|pricing)|link insertion|write for us.{0,80}(\$|fee|price|paid)/i.test(t)) return true;
+  return salesPage && /do-?follow\s+(seo\s+)?(back)?links?/i.test(t) && /[$€£]\s?\d/.test(t);
+}
+
 export async function vet(domain) {
   const a = await authority(domain);
   const home = await get(`https://${a.domain}/`, { timeout: 12000 });
-  const sellsLinks = home.status === 200 && /(buy|purchase|order)\s+(a\s+)?(guest post|backlinks?|link insertion)|sponsored posts? (available|accepted|pricing)|link insertion|write for us[^<]{0,80}(\$|fee|price|paid)/i.test(home.body);
+  // Link sellers rarely say so on the homepage; the price list sits on one of these pages.
+  const sales = await mapLimit(['/advertise', '/sponsor', '/write-for-us', '/pricing', '/submit'], 5, (p) => get(`https://${a.domain}${p}`, { timeout: 12000 }));
+  const seller = [home, ...sales].find((r, i) => r.status === 200 && sellsLinksText(r.body, i > 0));
+  const sellsLinks = !!seller;
+  const busy = a.trancoRank && a.trancoRank <= 1e6; // Tranco also returns ranks far below the top million
   const flags = [];
   if (home.status !== 200) flags.push(`homepage returned ${home.status || home.error}`);
-  if (sellsLinks) flags.push('advertises paid links or guest posts');
-  if (a.openPageRank >= 4 && !a.trancoRank) flags.push('strong link score but no measurable traffic: the classic sign of inflated authority');
+  if (sellsLinks) flags.push(`advertises paid links or guest posts (${seller.finalUrl})`);
+  if (a.openPageRank >= 4 && a.rankChecked && !busy) flags.push('strong link score but no measurable traffic: the classic sign of inflated authority');
   if (a.domainAgeYears !== undefined && a.domainAgeYears < 0.5) flags.push('domain is under six months old');
-  const verdict = sellsLinks || (a.openPageRank >= 4 && !a.trancoRank) ? 'avoid' : a.trancoRank ? 'ok' : 'unproven';
-  return { domain: a.domain, verdict, trancoRank: a.trancoRank, openPageRank: a.openPageRank ?? null, domainAgeYears: a.domainAgeYears ?? null, flags };
+  const verdict = sellsLinks || (a.openPageRank >= 4 && a.rankChecked && !busy) ? 'avoid' : busy ? 'ok' : 'unproven';
+  return { domain: a.domain, verdict, trancoRank: a.trancoRank, rankChecked: a.rankChecked, openPageRank: a.openPageRank ?? null, domainAgeYears: a.domainAgeYears ?? null, flags };
 }
