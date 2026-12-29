@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `seo check`: read Search Console through a signed-in browser, with no API key, and turn it into a fix list.
+- `search-console-fix` skill: check and fix every site in Search Console, with one pull request per repository.
+
 ## 0.2.0 (2026-12-29)
 
 ### Added
