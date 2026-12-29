@@ -1,7 +1,7 @@
 {
   "name": "seo-autopilot",
-  "version": "0.1.0",
-  "description": "Open-source SEO + AI-search autopilot: one command audits a site, checks authority, researches keywords and competitors, gates content quality, and hands an agent a to-do list.",
+  "version": "0.2.0",
+  "description": "SEO autopilot for Claude Code, GitHub Actions and the command line: audits a site for Google and AI search (GEO, AEO), fixes the code, drafts content and measures whether it worked.",
   "type": "module",
   "license": "MIT",
   "bin": {
@@ -15,6 +15,7 @@
     "templates",
     "skills",
     "agents",
+    "action.yml",
     ".claude-plugin"
   ],
   "engines": {
@@ -25,15 +26,35 @@
   },
   "keywords": [
     "seo",
+    "seo-autopilot",
+    "seo-audit",
+    "seo-tools",
+    "ai-seo",
     "aeo",
     "geo",
-    "audit",
+    "generative-engine-optimization",
+    "answer-engine-optimization",
+    "llm-seo",
+    "technical-seo",
+    "google-search-console",
+    "indexnow",
     "claude-code",
-    "skill",
-    "agent"
+    "claude-skills",
+    "mcp-server",
+    "github-actions",
+    "cli"
   ],
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
-    "cheerio": "^1.0.0"
+    "cheerio": "^1.0.0",
+    "playwright-core": "^1.66.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cptiwari20/seo-autopilot.git"
+  },
+  "homepage": "https://github.com/cptiwari20/seo-autopilot#readme",
+  "bugs": {
+    "url": "https://github.com/cptiwari20/seo-autopilot/issues"
   }
 }

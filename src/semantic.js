@@ -4,7 +4,7 @@ import { words } from './util.js';
 import { similarity } from './lint.js';
 
 const STOP = new Set(('a an the and or but of for to in on with by from at as is are was were be been it its this that these those you your we our they their i he she not no yes can will would should could may might do does did have has had if then than so such into over under about more most other some any each all also just only very how what why when which who where there here out up down new get use using used make made one two per via vs every real free like need way time help without across work build'.split(' ')));
-const tokens = (text) => words(text.toLowerCase()).filter((w) => w.length > 2 && !STOP.has(w) && !/^\d+$/.test(w));
+export const tokens = (text) => words(text.toLowerCase()).filter((w) => w.length > 2 && !STOP.has(w) && !/^\d+$/.test(w));
 
 export function vectorise(docs) {
   const tfs = docs.map((d) => {

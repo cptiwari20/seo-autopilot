@@ -67,9 +67,26 @@ export async function keywords(seeds, opts = {}) {
       const b = bucket || classify(k);
       if (!seen.has(k)) seen.set(k, { keyword: k, seed, intent: b, question: /^(how|what|why|when|which|who|where|can|should|is|are|does|do)\b/.test(k), words: k.split(' ').length });
     }
-  const list = [...seen.values()];
+  let list = [...seen.values()];
+  const vol = await volumes(list, opts);
+  if (vol.map) {
+    for (const k of list) { const v = vol.map.get(k.keyword); if (v) Object.assign(k, v); }
+    list = list.sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1));
+  }
   const by = (b) => list.filter((k) => k.intent === b);
-  return { seeds, total: list.length, explain: by('explain'), compare: by('compare'), decide: by('decide'), act: by('act'), competitorsMentioned: mentions(list, seeds) };
+  return { seeds, volumes: !!vol.map, volumeError: vol.error, total: list.length, explain: by('explain'), compare: by('compare'), decide: by('decide'), act: by('act'), competitorsMentioned: mentions(list, seeds) };
+}
+/** Monthly volumes from Keywords Everywhere. One credit per phrase, so at most 100 phrases per run. */
+async function volumes(list, { keKey = process.env.KEYWORDS_EVERYWHERE_API_KEY, gl = 'us' } = {}) {
+  if (!keKey || !list.length) return {};
+  try {
+    const res = await fetch('https://api.keywordseverywhere.com/v1/get_keyword_data', { method: 'POST', headers: { authorization: `Bearer ${keKey}`, accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ kw: list.slice(0, 100).map((k) => k.keyword), country: gl, currency: 'usd', dataSource: 'cli' }), signal: AbortSignal.timeout(30000) });
+    if (!res.ok) return { error: `Keywords Everywhere answered ${res.status}` };
+    const { data = [] } = await res.json();
+    return { map: new Map(data.map((d) => [d.keyword.toLowerCase(), { volume: d.vol, cpc: +d.cpc?.value || null, competition: d.competition }])) };
+  } catch (e) {
+    return { error: e.message };
+  }
 }
 function classify(k) {
   if (/\b(vs|versus|alternative|compare|or)\b/.test(k)) return 'compare';

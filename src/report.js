@@ -55,8 +55,8 @@ export function reportMarkdown(a, x = {}) {
 }
 
 export function keywordsMarkdown(k) {
-  const sec = (title, why, list) => `\n## ${title} (${list.length})\n\n${why}\n\n${list.slice(0, 40).map((x) => `- ${x.keyword}`).join('\n') || '_none found_'}\n`;
-  return `# Keyword ideas\n\nSeeds: ${k.seeds.join(', ')} · ${k.total} phrases from Google Autocomplete, grouped by what the searcher is trying to do. These are real queries people type, without search volumes (volumes need a paid API or Search Console data).\n`
+  const sec = (title, why, list) => `\n## ${title} (${list.length})\n\n${why}\n\n${list.slice(0, 40).map((x) => `- ${x.keyword}${x.volume != null ? ` (${x.volume.toLocaleString('en-US')}/month)` : ''}`).join('\n') || '_none found_'}\n`;
+  return `# Keyword ideas\n\nSeeds: ${k.seeds.join(', ')} · ${k.total} phrases from Google Autocomplete, grouped by what the searcher is trying to do. These are real queries people type${k.volumes ? '. Monthly volumes are Keywords Everywhere estimates' : ', without search volumes (set KEYWORDS_EVERYWHERE_API_KEY, or use Search Console data)'}.${k.volumeError ? ` Volumes could not be loaded: ${k.volumeError}.` : ''}\n`
     + sec('Decide', 'Closest to buying. Cover these with pricing, review and "best for" pages.', k.decide)
     + sec('Compare', 'The searcher is choosing between options. Cover with honest comparison and alternatives pages.', k.compare)
     + sec('Explain', 'Early research. Cover with guides that answer the question in the first sentence.', k.explain)
@@ -89,6 +89,16 @@ function ring(score) {
 }
 const bar = (label, value, max, text, col = '#2563eb') => `<div class="bar"><span class="bl">${esc(label)}</span><span class="bt"><span style="width:${max ? Math.max(1, (100 * value) / max) : 0}%;background:${col}"></span></span><span class="bv">${esc(text ?? value)}</span></div>`;
 
+/** Score over time, once there are at least two runs. */
+function trend(history = []) {
+  const h = history.slice(-26);
+  if (h.length < 2) return '';
+  const W = 860, H = 150, px = (i) => 34 + (i * (W - 60)) / (h.length - 1), py = (v) => 12 + ((100 - v) * (H - 40)) / 100;
+  const grid = [0, 50, 100].map((v) => `<line x1="34" x2="${W - 26}" y1="${py(v)}" y2="${py(v)}" stroke="#e5e7eb"/><text x="26" y="${py(v) + 4}" text-anchor="end" font-size="11" fill="#6b7280">${v}</text>`).join('');
+  const dots = h.map((r, i) => `<circle cx="${px(i)}" cy="${py(r.overall)}" r="4" fill="#2563eb"><title>${esc(r.date)}: ${r.overall}/100, ${Object.keys(r.issues || {}).length} open issues</title></circle>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Score from ${h[0].overall} on ${esc(h[0].date)} to ${h.at(-1).overall} on ${esc(h.at(-1).date)}">${grid}<polyline fill="none" stroke="#2563eb" stroke-width="2" points="${h.map((r, i) => `${px(i)},${py(r.overall)}`).join(' ')}"/>${dots}<text x="34" y="${H - 6}" font-size="11" fill="#6b7280">${esc(h[0].date)}</text><text x="${W - 26}" y="${H - 6}" text-anchor="end" font-size="11" fill="#6b7280">${esc(h.at(-1).date)}</text></svg>`;
+}
+
 export function reportHtml(a, x = {}) {
   const sev = (s) => a.findings.filter((f) => f.severity === s).length;
   const section = (title, body) => (body ? `<section><h2>${title}</h2>${body}</section>` : '');
@@ -117,6 +127,7 @@ details.f{border-top:1px solid #f1f5f9;padding:10px 0}details.f summary{cursor:p
 </style></head><body><main>
 <section class="top">${ring(a.overall)}<div><h1>${esc(a.host)}</h1><p class="muted">${esc(a.generatedAt.slice(0, 10))} · ${a.stats.crawled} URLs crawled${a.stats.truncated ? ' (limit reached)' : ''} · ${a.stats.indexable} indexable · ${a.stats.sitemapUrls} in sitemap</p><div class="kpis"><div><b style="color:#b91c1c">${sev('critical')}</b>critical</div><div><b style="color:#b45309">${sev('warning')}</b>warnings</div><div><b>${sev('info')}</b>notes</div><div><b>${a.checklist.filter((c) => c.status === 'pass').length}/${a.checklist.length}</b>checklist</div></div></div></section>
 ${section('Scores by area', CATEGORIES.map((c) => bar(c, a.scores[c], 100, a.scores[c], colour(a.scores[c]))).join(''))}
+${section('Score over time', trend(x.history))}
 ${section('What to fix', findings || '<p>Nothing open.</p>')}
 ${section('Launch checklist', checklist)}
 ${section('Speed (mobile)', psi)}

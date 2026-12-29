@@ -22,10 +22,13 @@ jobs:
     env:
       # Either secret works. CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) runs on your Claude plan, no API key.
       HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
+      HAS_GOOGLE: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON != '' }}
       PSI_API_KEY: ${{ secrets.PSI_API_KEY }}
       OPR_API_KEY: ${{ secrets.OPR_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50 # the agent reads recent history to see which changes went live
 
       - uses: actions/setup-node@v4
         with:
@@ -33,6 +36,18 @@ jobs:
 
       - name: Audit the live site
         run: npx --yes __PKG__ run
+
+      # Optional: secret GOOGLE_SERVICE_ACCOUNT_JSON (the key file's contents) adds Search Console, index status,
+      # before/after results for each change and, with "ga4Property" set, Google Analytics.
+      - name: Search data from Google
+        if: env.HAS_GOOGLE == 'true'
+        env:
+          GOOGLE_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/google.json
+        run: |
+          printf '%s' "$GOOGLE_KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          for c in gsc index impact ga4; do npx --yes __PKG__ $c || true; done
+          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
 
       # Uses model calls. Runs only in the first week of each month, and only if "prompts" are set in seo.config.json.
       - name: AI visibility check (monthly)
@@ -62,7 +77,7 @@ jobs:
             Edit files only. Do not commit, push, or open a pull request: a later step does that.
           claude_args: >-
             --max-turns 80
-            --allowedTools "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Bash(npx --yes __PKG__:*),Bash(git diff:*),Bash(git status:*),Bash(ls:*)"
+            --allowedTools "Read,Write,Edit,Glob,Grep,WebSearch,WebFetch,Bash(npx --yes __PKG__:*),Bash(git diff:*),Bash(git log:*),Bash(git status:*),Bash(ls:*)"
 
       - name: Open a pull request for review
         uses: peter-evans/create-pull-request@v7

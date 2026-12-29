@@ -1,6 +1,7 @@
 // Turn one HTML document into the facts the checks need. No network here.
 import * as cheerio from 'cheerio';
 import { normUrl, words } from './util.js';
+import { schemaGaps, isGenericText, isPlaceholderHref } from './checks.js';
 
 const ANALYTICS = [
   ['GA4', /gtag\/js\?id=G-[A-Z0-9]+|["']G-[A-Z0-9]{6,}["']/],
@@ -56,10 +57,18 @@ export function parsePage(html, url) {
     const n = normUrl(href, base);
     if (n) links.push({ url: n, text: clean($(el).text()).slice(0, 80), nofollow: /nofollow/i.test($(el).attr('rel') || '') });
   });
+  const hostName = new URL(url).hostname;
+  const genericLinks = $('a[href]').toArray().filter((el) => !$(el).attr('aria-label') && isGenericText(clean($(el).text())) && normUrl($(el).attr('href'), base)?.includes('//' + hostName)).length;
+  const placeholderLinks = $('a[href]').toArray().map((el) => $(el).attr('href')).filter(isPlaceholderHref).slice(0, 5);
+  const assets = $('link[rel="stylesheet"][href], script[src]').toArray().map((el) => normUrl($(el).attr('href') || $(el).attr('src'), base)).filter(Boolean);
 
   // Images
   const imgs = $('img').toArray();
   const imgsNoAlt = imgs.filter((el) => $(el).attr('alt') === undefined && $(el).attr('role') !== 'presentation').length;
+
+  const sized = (el) => ($(el).attr('width') && $(el).attr('height')) || /aspect-ratio|height/.test($(el).attr('style') || '');
+  const lead = $('main img, article img').first();
+  const imageUrls = imgs.map((el) => $(el).attr('src')).filter((u) => u && !u.startsWith('data:')).map((u) => { try { return new URL(u, base).href; } catch { return null; } }).filter(Boolean);
 
   // Headings
   const headings = $('h1,h2,h3,h4').toArray().map((el) => ({ level: +el.tagName[1], text: clean($(el).text()) })).filter((h) => h.text);
@@ -110,7 +119,15 @@ export function parsePage(html, url) {
     hasTable,
     images: imgs.length,
     imagesNoAlt: imgsNoAlt,
-    hreflang: $('link[rel="alternate"][hreflang]').toArray().map((el) => $(el).attr('hreflang')),
+    imagesNoSize: imgs.filter((el) => !sized(el)).length,
+    firstImageLazy: lead.attr('loading') === 'lazy',
+    imageUrls: [...new Set(imageUrls)],
+    hreflang: $('link[rel="alternate"][hreflang]').toArray().map((el) => ({ lang: ($(el).attr('hreflang') || '').trim(), url: normUrl($(el).attr('href') || '', base) })),
+    headingSkips: headings.some((h, i) => i > 0 && h.level - headings[i - 1].level > 1),
+    genericLinks,
+    placeholderLinks,
+    assets,
+    schemaGaps: schemaGaps(jsonld),
     links,
     wordCount,
     rawWords,

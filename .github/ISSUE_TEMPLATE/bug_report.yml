@@ -1,0 +1,22 @@
+name: Bug report
+description: Something is wrong, or a finding is incorrect
+labels: [bug]
+body:
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      placeholder: seo audit https://example.org
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: For a wrong finding, paste its title and the page it named. Remove anything private.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Node version and operating system

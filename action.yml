@@ -1,0 +1,58 @@
+name: SEO Autopilot Audit
+description: Audit a live website for SEO and AI search (GEO/AEO), write the report to the job summary, and fail the job below a score you choose.
+author: cptiwari20
+branding:
+  icon: search
+  color: blue
+inputs:
+  url:
+    description: Website to audit
+    required: true
+  max-pages:
+    description: Pages to crawl
+    default: '50'
+  fail-under:
+    description: Fail the job when the score is below this number (0 never fails)
+    default: '0'
+  psi-api-key:
+    description: Google PageSpeed Insights key (optional). Without one the speed test is skipped.
+    default: ''
+  output-dir:
+    description: Folder for the reports
+    default: seo
+outputs:
+  score:
+    description: Overall score out of 100
+    value: ${{ steps.audit.outputs.score }}
+  critical:
+    description: Number of critical findings
+    value: ${{ steps.audit.outputs.critical }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Install
+      shell: bash
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH"
+    - name: Audit
+      id: audit
+      shell: bash
+      # Inputs go through the environment, never into the script text.
+      env:
+        SITE: ${{ inputs.url }}
+        MAX_PAGES: ${{ inputs.max-pages }}
+        FAIL_UNDER: ${{ inputs.fail-under }}
+        OUT: ${{ inputs.output-dir }}
+        PSI_API_KEY: ${{ inputs.psi-api-key }}
+      run: |
+        args=(audit "$SITE" --max-pages "$MAX_PAGES" --out "$OUT" --fail-under "$FAIL_UNDER")
+        if [ -z "$PSI_API_KEY" ]; then args+=(--no-psi); fi
+        code=0
+        node "$GITHUB_ACTION_PATH/bin/seo.js" "${args[@]}" || code=$?
+        if [ -f "$OUT/report.json" ]; then
+          node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).audit;console.log(`score=${a.overall}\ncritical=${a.findings.filter(f=>f.severity==="critical").length}`)' "$OUT/report.json" >> "$GITHUB_OUTPUT"
+          cat "$OUT/TODO.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit $code

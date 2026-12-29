@@ -3,11 +3,11 @@ import { gunzipSync } from 'node:zlib';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const UA = 'Mozilla/5.0 (compatible; seo-autopilot/0.1; +https://github.com/cptiwari20/seo-autopilot)';
+export const UA = 'Mozilla/5.0 (compatible; seo-autopilot/0.2; +https://github.com/cptiwari20/seo-autopilot)';
 
 /** GET a URL, following redirects by hand so the chain is recorded. Never throws. */
 export async function get(url, opts = {}) {
-  const { ua = UA, timeout = 15000, maxRedirects = 8, method = 'GET', maxBytes = 3e6, binary = false, headers = {} } = opts;
+  const { ua = UA, timeout = 15000, maxRedirects = 8, method = 'GET', maxBytes = 3e6, binary = false, anyType = false, headers = {} } = opts;
   const chain = [];
   let cur = url;
   const t0 = Date.now();
@@ -32,7 +32,7 @@ export async function get(url, opts = {}) {
       let buf = null;
       if (method !== 'HEAD') {
         if (binary) buf = Buffer.from(await res.arrayBuffer());
-        else if (!type || /text|xml|json|javascript/.test(type)) body = (await res.text()).slice(0, maxBytes);
+        else if (anyType || !type || /text|xml|json|javascript/.test(type)) body = (await res.text()).slice(0, maxBytes);
         else await res.body?.cancel();
       }
       return { url, finalUrl: cur, status: res.status, headers: h, body, buf, chain, ms: Date.now() - t0 };
@@ -45,7 +45,7 @@ export async function get(url, opts = {}) {
 }
 
 export async function getJson(url, opts = {}) {
-  const r = await get(url, { ...opts, headers: { accept: 'application/json', ...(opts.headers || {}) } });
+  const r = await get(url, { anyType: true, ...opts, headers: { accept: 'application/json', ...(opts.headers || {}) } });
   if (r.status !== 200) return { ok: false, status: r.status, error: r.error };
   try {
     return { ok: true, data: JSON.parse(r.body) };
@@ -161,6 +161,7 @@ export async function loadSitemaps(urls, limit = 5000) {
   const seen = new Set();
   const files = [];
   const locs = [];
+  const lastmod = {};
   const queue = [...urls];
   while (queue.length && files.length < 40 && locs.length < limit) {
     const u = queue.shift();
@@ -181,9 +182,16 @@ export async function loadSitemaps(urls, limit = 5000) {
     if (!isXml) continue;
     const found = [...xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)\s*(?:\]\]>)?\s*<\/loc>/gi)].map((m) => decodeXml(m[1]));
     if (/<sitemapindex/i.test(xml)) queue.push(...found);
-    else locs.push(...found);
+    else {
+      locs.push(...found);
+      for (const [block] of xml.matchAll(/<url>[\s\S]*?<\/url>/gi)) {
+        const loc = block.match(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/i)?.[1];
+        const mod = block.match(/<lastmod>\s*([^<\s]+)/i)?.[1];
+        if (loc && mod) lastmod[decodeXml(loc)] = mod;
+      }
+    }
   }
-  return { files, urls: [...new Set(locs)].slice(0, limit) };
+  return { files, urls: [...new Set(locs)].slice(0, limit), lastmod };
 }
 
 // ---------- config + output ----------

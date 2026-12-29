@@ -3,6 +3,7 @@ import { get, mapLimit, bareHost, normalizeSite, normUrl, isHtmlLike, parseRobot
 import { parsePage } from './page.js';
 import { pageSpeed } from './psi.js';
 import { semantics } from './semantic.js';
+import { extraChecks } from './checks.js';
 
 // Bots that fetch pages to answer a live question. Blocking these removes you from that product's answers.
 export const SEARCH_BOTS = [
@@ -79,6 +80,12 @@ export async function audit(site, o = {}) {
   const htmlPages = all.filter((p) => p.html);
   const indexable = htmlPages.filter((p) => !p.noindex && (!p.canonical || p.canonical === p.url));
   const homePage = pages.get(homeUrl);
+  // Identity guard: stop before judging (or changing) the wrong site.
+  const expect = [].concat(o.expect || []).filter(Boolean);
+  if (expect.length) {
+    const seen = [homePage.title, homePage.h1?.join(' '), homePage.og?.title, homePage.org?.name, homePage.text].join(' ').toLowerCase();
+    if (!expect.some((e) => seen.includes(String(e).toLowerCase()))) throw new Error(`${homeUrl} does not mention "${expect.join('" or "')}". This may be the wrong site or a parking page, so the audit stopped. Fix "site" or "expect" in seo.config.json.`);
+  }
 
   // Link graph
   const linkSources = new Map(); // target -> pages that link to it
@@ -102,6 +109,8 @@ export async function audit(site, o = {}) {
 
   // ---------- checks: crawling & indexing ----------
   const C = 'Crawling & indexing';
+  const asked = bareHost(new URL(start).hostname);
+  if (asked !== host) add(C, 'warning', 'site-forwards', `${asked} forwards to a different domain (${host})`, `This whole report describes ${host}, because that is where the address given leads.`, [start], `If ${host} is not the site you meant, correct the address or the domain forwarding. If the move is intended, set "site" to ${host}.`, 'you');
   const httpsOk = homeUrl.startsWith('https://');
   if (!httpsOk) add(C, 'critical', 'https', 'Site is not served over HTTPS', `The homepage resolves to ${homeUrl}.`, [homeUrl], 'Enable HTTPS on the host and redirect all HTTP traffic to it.', 'you');
   const httpVariant = await get(`http://${new URL(homeUrl).hostname}/`, { timeout: 10000 });
@@ -112,7 +121,10 @@ export async function audit(site, o = {}) {
   const alt = hn.startsWith('www.') ? hn.slice(4) : 'www.' + hn;
   const altRes = hn.split('.').length <= 3 ? await get(`https://${alt}/`, { timeout: 10000 }) : null;
   const singleHost = !altRes || altRes.status === 0 || new URL(altRes.finalUrl).hostname === hn;
-  if (!singleHost) add(C, 'warning', 'host-duplicate', 'Both www and non-www versions serve the site', `${alt} answers without redirecting to ${hn}, so every page exists twice.`, [`https://${alt}/`], `Redirect ${alt} to ${hn} with a 301.`, 'you');
+  const altHost = altRes && altRes.status ? new URL(altRes.finalUrl).hostname : '';
+  const altElsewhere = !singleHost && bareHost(altHost) !== host;
+  if (altElsewhere) add(C, 'critical', 'host-elsewhere', `${alt} sends visitors to a different site (${altHost})`, `Anyone typing or linking to ${alt} lands on ${altHost}, not on this site, and links to ${alt} pass their value there.`, [`https://${alt}/`], `Point ${alt} at this site and redirect it to ${hn} with a 301 (DNS or domain-forwarding setting).`, 'you');
+  else if (!singleHost) add(C, 'warning', 'host-duplicate', 'Both www and non-www versions serve the site', `${alt} answers without redirecting to ${hn}, so every page exists twice.`, [`https://${alt}/`], `Redirect ${alt} to ${hn} with a 301.`, 'you');
 
   if (!robots) add(C, 'warning', 'robots-missing', 'No robots.txt', `${origin}/robots.txt returned ${robotsRes.status || robotsRes.error}.`, [], 'Add a robots.txt that allows crawling and lists the sitemap.');
   else {
@@ -183,6 +195,17 @@ export async function audit(site, o = {}) {
   if ((x = dupes('description')).length) add(P, 'info', 'desc-dupe', 'Duplicate meta descriptions', '', x, 'Write a distinct description for each page.');
   if ((x = sel((p) => !p.h1.length)).length) add(P, 'warning', 'h1-missing', 'Pages without an H1', '', urlsOf(x), 'Add one H1 that names the page topic.');
   if ((x = sel((p) => p.h1.length > 1)).length) add(P, 'info', 'h1-multiple', 'Pages with more than one H1', '', urlsOf(x), 'Keep one H1; demote the rest to H2.');
+  // A canonical is an instruction to index a different URL. If that URL redirects, errors or lives on
+  // another host, the page it sits on is unlikely to be indexed at all.
+  const elsewhere = htmlPages.filter((p) => !p.noindex && p.canonical && p.canonical !== p.url);
+  const targets = [...new Set(elsewhere.map((p) => p.canonical))].filter((u) => !pages.has(u) || pages.get(u).status !== 200 || pages.get(u).redirectTo).slice(0, 40);
+  const targetRes = await mapLimit(targets, 6, (u) => get(u, { timeout: 10000, maxBytes: 500 }));
+  const deadTargets = new Map(targets.map((u, i) => [u, targetRes[i]]).filter(([, r]) => r.status !== 200 || r.chain.length));
+  const badCanon = elsewhere.filter((p) => deadTargets.has(p.canonical));
+  if (badCanon.length) {
+    const eg = deadTargets.get(badCanon[0].canonical);
+    add(C, 'critical', 'canonical-broken', 'Canonical tags point at URLs that redirect or do not load', `${badCanon.length} of ${htmlPages.length} pages tell search engines to index a different address, and that address ${eg.chain.length ? `redirects to ${eg.finalUrl}` : `returns ${eg.status || eg.error}`}. Pages in this state are usually not indexed. Example: ${badCanon[0].url} → ${badCanon[0].canonical}`, badCanon.map((p) => p.url), 'Make each canonical the exact final URL the page is served from (same host, same protocol, same trailing-slash style).');
+  }
   if ((x = htmlPages.filter((p) => !p.noindex && !p.canonical)).length) add(P, 'warning', 'canonical-missing', 'Pages without a canonical tag', 'Without it, URL variants (parameters, trailing slashes) can split ranking signals.', urlsOf(x), 'Add a self-referencing <link rel="canonical"> to every page.');
   if ((x = htmlPages.filter((p) => !p.lang)).length) add(P, 'info', 'lang-missing', 'Missing lang attribute on <html>', '', urlsOf(x), 'Set <html lang="en"> (or the right language).');
   if ((x = htmlPages.filter((p) => !p.viewport)).length) add(P, 'critical', 'viewport-missing', 'Pages without a mobile viewport tag', 'Google indexes the mobile version; these pages render as desktop on phones.', urlsOf(x), 'Add <meta name="viewport" content="width=device-width, initial-scale=1">.');
@@ -192,6 +215,12 @@ export async function audit(site, o = {}) {
   if (imgNoAlt && imgNoAlt / imgTotal > 0.1) add(P, 'warning', 'img-alt', `${imgNoAlt} of ${imgTotal} images have no alt text`, 'Alt text is how image search and screen readers understand an image.', urlsOf(htmlPages.filter((p) => p.imagesNoAlt)), 'Add descriptive alt text; use alt="" for decorative images.');
   if ((x = htmlPages.filter((p) => p.mixedContent)).length) add(P, 'warning', 'mixed-content', 'HTTPS pages load resources over HTTP', '', urlsOf(x), 'Change the resource URLs to https://.');
   if (!homePage.favicon) add(P, 'info', 'favicon', 'No favicon declared', 'Google shows the favicon next to mobile results.', [], 'Add <link rel="icon"> pointing at a 48×48 or larger icon.');
+
+  for (const f of extraChecks({ all, htmlPages, indexable, homePage, robots, host })) add(...f);
+  const images = [...new Set(htmlPages.flatMap((p) => p.imageUrls))].slice(0, 40);
+  const imageRes = await mapLimit(images, 8, (u) => get(u, { method: 'HEAD', timeout: 8000 }));
+  const heavy = images.map((u, i) => [u, +(imageRes[i].status === 200 && imageRes[i].headers['content-length']) || 0]).filter(([, n]) => n > 300000).sort((a, b) => b[1] - a[1]);
+  if (heavy.length) add('Performance', 'warning', 'img-heavy', `${heavy.length} images are larger than 300 KB`, `Checked ${images.length} images.`, heavy.map(([u, n]) => `${u} (${Math.round(n / 1024)} KB)`), 'Resize to the displayed size and serve WebP or AVIF.');
 
   // ---------- content ----------
   const T = 'Content';
@@ -300,7 +329,7 @@ export async function audit(site, o = {}) {
     item('Missing pages return a real 404', !soft404),
     item('No broken internal links', !has('broken-internal')),
     item('Every page has a unique title and description', !has('title-missing') && !has('title-dupe') && !has('desc-missing')),
-    item('Every page has one H1 and a canonical tag', !has('h1-missing') && !has('canonical-missing')),
+    item('Every page has one H1 and a working canonical tag', !has('h1-missing') && !has('canonical-missing') && !has('canonical-broken')),
     item('Mobile viewport tag on every page', !has('viewport-missing')),
     item('Open Graph image and title on every page', !has('og-missing')),
     item('Organization schema with sameAs on the homepage', !!homePage.org && homePage.org.sameAs.length > 0),
@@ -317,7 +346,7 @@ export async function audit(site, o = {}) {
     manual('Google Business Profile claimed (if you serve a local area)', 'https://business.google.com'),
   ];
 
-  const strip = ({ links, headers, headings, text, passages, people, ...p }) => ({ ...p, outlinks: links?.length });
+  const strip = ({ links, headers, headings, text, passages, people, assets, imageUrls, ...p }) => ({ ...p, outlinks: links?.length });
   return {
     site: homeUrl, host, generatedAt: new Date().toISOString(),
     stats: { crawled: all.length, htmlPages: htmlPages.length, indexable: indexable.length, truncated, sitemapUrls: sitemap.urls.length, avgWords: Math.round(indexable.reduce((n, p) => n + p.wordCount, 0) / (indexable.length || 1)), homeMs: home.ms },

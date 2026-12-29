@@ -218,7 +218,8 @@ export function listingsMarkdown({ picked, brand, problems = [] }) {
   const types = (brand.productType || []).filter((t) => t !== 'any');
   const cell = (s) => String(s ?? '').replace(/\|/g, '\\|');
   const live = picked.filter((d) => d.profileUrl);
-  const todo = picked.filter((d) => !d.profileUrl);
+  const sent = picked.filter((d) => !d.profileUrl && ['submitted', 'check'].includes(d.status));
+  const todo = picked.filter((d) => !d.profileUrl && !sent.includes(d));
   const niche = todo.filter((d) => d.found);
   const ready = todo.filter((d) => !d.needs && !d.found);
   let md = `# Where to list ${brand.name || 'this business'}\n\n`;
@@ -234,6 +235,7 @@ export function listingsMarkdown({ picked, brand, problems = [] }) {
   if (ready.length > 15) md += `## Lower priority\n\n${table(ready.slice(15))}`;
   const gated = todo.filter((d) => d.needs && !d.found);
   if (gated.length) md += `## Only once you have the right thing to list\n\n` + gated.map((d) => `- **[${d.name}](${d.url})**: needs ${d.needs}. ${d.why} (Link: ${d.link}. Cost: ${d.cost}.)`).join('\n') + '\n\n';
+  if (sent.length) md += `## Submitted, waiting to go live\n\n` + sent.map((d) => `- **${d.name}**: ${d.status === 'check' ? 'the button was pressed but the result was unclear, so check the site' : 'sent'} on ${d.submittedAt || 'an unknown date'}. Add its profileUrl to seo/listings.json once it is live.`).join('\n') + '\n\n';
   if (live.length) {
     md += `## Profiles you already have\n\n`;
     for (const d of live) {
