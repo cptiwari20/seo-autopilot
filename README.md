@@ -136,6 +136,7 @@ seo listings [url]         Where this business should be listed, ranked (--type,
 seo submit [site ...]      Fill listing forms in a browser; you confirm each one (--read, --again)
 seo visibility             AI engines: mention rate, share of voice, citation gap (paid per call)
 seo gsc [Queries.csv ...]  Search Console findings from CSV exports or a service account
+seo check [domain ...]     Search Console through your signed-in browser, no API key (--read to analyse)
 seo logs <access.log ...>  Crawler activity and AI-assistant referrals from server logs
 seo index                  Google index status per page, and which to request by hand
 seo impact                 Did each change work? (--add <url> "what changed" records one)
@@ -233,6 +234,25 @@ seo indexnow --yes      # sends them
 ```
 
 IndexNow reaches Bing, Yandex, Seznam and Naver. Google does not take part and has no indexing API for ordinary pages, so `seo index` prepares that list for you to request by hand.
+
+## Check and fix every site in Search Console
+
+No API key and no service account. In Claude Code, with a browser that is signed in to Search Console (for example through Claude in Chrome), say **"check my Search Console and fix every site"**. The `search-console-fix` skill:
+
+1. reads performance, page indexing, sitemaps and Core Web Vitals for each property, without changing anything there;
+2. opens every page Google left out to see what is wrong with it today;
+3. finds the searches none of your pages answer;
+4. fixes the code and writes the missing articles in each site's repository;
+5. opens one pull request per repository. You merge.
+
+You can also run the two halves by hand, with any browser:
+
+```bash
+seo check example.com      # prints the pages to open and read-only scripts to run there
+seo check --read           # turns the saved results into seo/CHECK-example.com.md
+```
+
+Submitting sitemaps and pressing "Validate fix" stay with you.
 
 ## Positioning and conversion (software products)
 

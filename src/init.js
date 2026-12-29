@@ -58,12 +58,13 @@ export function init(cwd, { site, force = false } = {}) {
     postsPerRun: 1,
   }, null, 2) + '\n');
   write('.github/workflows/seo-autopilot.yml', fs.readFileSync(path.join(ROOT, 'templates', 'workflow.yml'), 'utf8').replaceAll('__PKG__', PKG));
-  const skillSrc = path.join(ROOT, 'skills', 'seo-autopilot');
-  const skillDst = path.join(cwd, '.claude', 'skills', 'seo-autopilot');
-  if (!fs.existsSync(skillDst) || force) {
-    fs.cpSync(skillSrc, skillDst, { recursive: true });
-    wrote.push('created  .claude/skills/seo-autopilot/');
-  } else wrote.push('kept     .claude/skills/seo-autopilot/');
+  for (const name of ['seo-autopilot', 'search-console-fix']) {
+    const dst = path.join(cwd, '.claude', 'skills', name);
+    if (!fs.existsSync(dst) || force) {
+      fs.cpSync(path.join(ROOT, 'skills', name), dst, { recursive: true });
+      wrote.push(`created  .claude/skills/${name}/`);
+    } else wrote.push(`kept     .claude/skills/${name}/`);
+  }
   for (const a of ['listing-finder.md', 'listing-submitter.md']) write(`.claude/agents/${a}`, fs.readFileSync(path.join(ROOT, 'agents', a), 'utf8'));
   return { ...d, wrote };
 }

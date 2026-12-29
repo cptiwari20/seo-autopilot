@@ -10,6 +10,7 @@ import { listings, listingsMarkdown, defaultBrand, readHome, applyProfile } from
 import { reportMarkdown, todoMarkdown, checklistMarkdown, keywordsMarkdown, compareMarkdown, reportHtml } from '../src/report.js';
 import { chooseSites, openBrowser, runSite, recordSubmission, loadContact, saveContact, answersFile, read } from '../src/submit.js';
 import { planForm, problems, PERSONAL } from '../src/form.js';
+import { check, checkMarkdown, guide, parseCapture, readCaptures, toProperty } from '../src/check.js';
 import { init, detect } from '../src/init.js';
 import { googleClient, isoDay } from '../src/google.js';
 import { indexStatus, indexMarkdown, measureChanges, impactMarkdown, trackRanks, ranksMarkdown, analyticsReport, analyticsMarkdown } from '../src/measure.js';
@@ -33,6 +34,8 @@ const HELP = `seo-autopilot — one command to check everything that decides whe
                                 (--read prints the form and draft answers without filling anything)
   seo visibility                Ask AI engines your buyer questions repeatedly; mention rate, share of voice, citation gap
   seo gsc [Queries.csv ...]     Search Console: quick wins, weak titles, dead pages (CSV exports or service account)
+  seo check [domain ...]        Search Console without an API key: prints the pages to open and read-only scripts to run
+                                in a signed-in browser. Then "seo check --read" turns the results into a fix list
   seo logs <access.log ...>     Server logs: which crawlers came, what they were served, visits from AI assistants
   seo index                     Which pages Google has indexed, why not, and which to request by hand (service account)
   seo impact                    Did each change work? Before and after at 7, 14, 28 and 56 days (service account)
@@ -316,6 +319,38 @@ try {
       if (queryRows.length) writeOut(out, 'rankings.json', (ranks = trackRanks(ranks, queryRows, cfg.trackKeywords || cfg.keywords || [])));
       writeOut(out, 'SEARCH-CONSOLE.md', gscMarkdown(g) + ranksMarkdown(ranks));
       console.log(`${g.striking.length} quick-win queries, ${g.lowCtr.length} weak titles, ${g.deadPages.length} dead pages → ${path.relative(process.cwd(), out)}/SEARCH-CONSOLE.md`);
+    }
+  } else if (cmd === 'check') {
+    const dir = path.join(out, 'gsc');
+    if (!flags.read) {
+      const own = cfg.site && cfg.site !== 'https://example.com' ? [cfg.gscProperty || hostOf(cfg.site)] : [];
+      console.log(guide(rest.length ? rest : own).replaceAll('<out>', path.relative(process.cwd(), out) || '.'));
+    } else {
+      const wanted = rest.map(toProperty);
+      const saved = readCaptures(dir).filter((c) => !wanted.length || wanted.includes(toProperty(c.raw.property || '')));
+      if (!saved.length) fail(`Nothing saved in ${path.relative(process.cwd(), dir)}. Run "seo check <domain>" first and follow its steps.`);
+      const results = [];
+      const failed = [];
+      for (const { file, raw } of saved) {
+        try {
+          log(`Checking ${raw.property}`);
+          const host = hostOf(String(raw.property).replace(/^sc-domain:/, ''));
+          const map = await loadSitemaps([`https://${host}/sitemap.xml`, ...parseCapture(raw).sitemaps.map((s) => s[0]).filter((u) => /^https?:/.test(u))]);
+          const r = await check(raw, { sitemapUrls: map.urls, brand: [readJson(path.join(out, 'brand.json'), {}).name], log });
+          results.push(r);
+          if (!flags.json) {
+            const name = `CHECK-${file.replace(/\.json$/, '')}.md`;
+            writeOut(out, name, checkMarkdown(r));
+            const n = (a) => r.urls.filter((u) => u.action === a).length;
+            console.log(`${r.property}: ${r.indexed ?? '?'} indexed, ${r.notIndexed ?? '?'} not (${n('fix')} to fix, ${n('link')} need links, ${n('improve')} to improve, ${n('decide')} to decide), ${r.missing.length} searches with no page → ${path.relative(process.cwd(), out)}/${name}`);
+          }
+        } catch (e) {
+          failed.push(`${file}: ${e.message}`);
+        }
+      }
+      if (flags.json) console.log(JSON.stringify(results, null, 2));
+      else writeOut(out, 'check.json', results);
+      if (failed.length) fail(failed.join('\n       '));
     }
   } else if (cmd === 'logs') {
     if (!rest.length) fail('Give one or more access log files (Apache/Nginx combined format or JSON lines; .gz is fine).');
