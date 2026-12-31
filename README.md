@@ -136,6 +136,7 @@ seo listings [url]         Where this business should be listed, ranked (--type,
 seo submit [site ...]      Fill listing forms in a browser; you confirm each one (--read, --again)
 seo visibility             AI engines: mention rate, share of voice, citation gap (paid per call)
 seo gsc [Queries.csv ...]  Search Console findings from CSV exports or a service account
+seo grow                   Track several sites towards a goal and learn from every change (--read, --daily, --add)
 seo check [domain ...]     Search Console through your signed-in browser, no API key (--read to analyse)
 seo logs <access.log ...>  Crawler activity and AI-assistant referrals from server logs
 seo index                  Google index status per page, and which to request by hand
@@ -234,6 +235,30 @@ seo indexnow --yes      # sends them
 ```
 
 IndexNow reaches Bing, Yandex, Seznam and Naver. Google does not take part and has no indexing API for ordinary pages, so `seo index` prepares that list for you to request by hand.
+
+## Grow several sites and learn from the results
+
+`seo grow` runs a loop: read the numbers, make one change per page, judge it, and let the results decide what comes next. It reads Search Console through your signed-in browser, so it needs no API key.
+
+Make a private folder with a `portfolio.json`:
+
+```json
+{
+  "goal": { "clicksPerDay": 1000, "by": "2027-06-30", "site": "example.com" },
+  "sites": [{ "domain": "example.com", "ignore": ["a name people confuse with yours"] }, { "domain": "example.org", "paused": "watch only" }]
+}
+```
+
+```bash
+seo grow                  # the addresses to open and one read-only script
+seo grow --read           # stores the numbers and writes GROWTH.md
+seo grow --add https://example.com/guide "Put the answer in the title" --type title
+```
+
+- **One change per page at a time.** A second change to a page under test is refused, because neither could be judged.
+- **Judged against the rest of the site.** If everything rose, the change does not get the credit. Small differences are reported as "no clear change".
+- **It learns slowly on purpose.** Each kind of change starts with the same weight, and only finished 28-day tests move it.
+- **It says when a goal is not on pace,** and the weekly growth it would take.
 
 ## Check and fix every site in Search Console
 
