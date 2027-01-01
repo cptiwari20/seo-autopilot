@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import * as grow from '../src/grow.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { audit } from '../src/audit.js';
@@ -34,6 +35,9 @@ const HELP = `seo-autopilot — one command to check everything that decides whe
                                 (--read prints the form and draft answers without filling anything)
   seo visibility                Ask AI engines your buyer questions repeatedly; mention rate, share of voice, citation gap
   seo gsc [Queries.csv ...]     Search Console: quick wins, weak titles, dead pages (CSV exports or service account)
+  seo grow                      Several sites towards a traffic goal: daily numbers, a test for every change, and what
+                                works so far (--read after saving, --daily for a short check,
+                                --add <url> "what" --type title  starts a test)
   seo check [domain ...]        Search Console without an API key: prints the pages to open and read-only scripts to run
                                 in a signed-in browser. Then "seo check --read" turns the results into a fix list
   seo logs <access.log ...>     Server logs: which crawlers came, what they were served, visits from AI assistants
@@ -63,7 +67,7 @@ const args = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a.startsWith('--no-')) flags[a.slice(5)] = false;
-  else if (a.startsWith('--')) flags[a.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') && ['max-pages', 'out', 'runs', 'engines', 'days', 'key', 'type', 'industry', 'region', 'fail-under', 'limit', 'date'].includes(a.slice(2)) ? argv[++i] : true;
+  else if (a.startsWith('--')) flags[a.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') && ['max-pages', 'out', 'runs', 'engines', 'days', 'key', 'type', 'industry', 'region', 'fail-under', 'limit', 'date', 'why'].includes(a.slice(2)) ? argv[++i] : true;
   else args.push(a);
 }
 const [cmd, ...rest] = args;
@@ -319,6 +323,25 @@ try {
       if (queryRows.length) writeOut(out, 'rankings.json', (ranks = trackRanks(ranks, queryRows, cfg.trackKeywords || cfg.keywords || [])));
       writeOut(out, 'SEARCH-CONSOLE.md', gscMarkdown(g) + ranksMarkdown(ranks));
       console.log(`${g.striking.length} quick-win queries, ${g.lowCtr.length} weak titles, ${g.deadPages.length} dead pages → ${path.relative(process.cwd(), out)}/SEARCH-CONSOLE.md`);
+    }
+  } else if (cmd === 'grow') {
+    const p = grow.open(flags.out ? out : process.cwd());
+    if (flags.add) {
+      const [url, what] = rest;
+      if (!url || !what) fail('Use: seo grow --add <url> "what changed" --type title [--date YYYY-MM-DD] [--why "reason"]');
+      const t = grow.addTest(p, { url, what, type: flags.type, why: typeof flags.why === 'string' ? flags.why : '', ...(flags.date ? { date: flags.date } : {}) });
+      grow.save(p);
+      console.log(`${t.id}: watching ${t.url} from ${t.date}. First result in 17 days.`);
+    } else if (flags.read) {
+      const { read, problems } = grow.ingest(p);
+      grow.save(p);
+      fs.writeFileSync(path.join(p.dir, 'GROWTH.md'), grow.growthMarkdown(p));
+      console.log(`Read ${read.length} of ${p.sites.length} sites → GROWTH.md`);
+      for (const x of problems) console.log(`  ! ${x}`);
+      if (!read.length) process.exitCode = 1;
+    } else {
+      fs.mkdirSync(path.join(p.dir, 'capture'), { recursive: true });
+      console.log(grow.guide({ ...p, full: !flags.daily }));
     }
   } else if (cmd === 'check') {
     const dir = path.join(out, 'gsc');

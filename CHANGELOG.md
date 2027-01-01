@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- `seo grow`: track several sites towards a traffic goal, test every change against the rest of the site, and rank the next work by what has been proven.
+- `seo-growth-loop` skill: the daily check, weekly round and monthly review that run `seo grow`.
 - `seo check`: read Search Console through a signed-in browser, with no API key, and turn it into a fix list.
 - `search-console-fix` skill: check and fix every site in Search Console, with one pull request per repository.
 
