@@ -4,7 +4,7 @@
 
 A seed is two to four words a buyer would type before they know the brand exists ("invoice software for freelancers", not the product name). Pick 3–6. For software, take them from the confirmed Obvious Choice Statement in `seo/PRODUCT-LED.md`: the segment and the problem make seeds a smaller site can win; head terms owned by category leaders come last. Run `seo keywords "<seed>" "<seed>"`.
 
-A competitor is a site that ranks for those seeds and sells to the same buyer. Take candidates from the "names searchers compare you with" list and from a web search for the main seed. Skip marketplaces, Wikipedia and review sites. Pick 3–5 and run `seo compare`.
+A competitor is a site that ranks for those seeds and sells to the same buyer. Take candidates from the "names searchers compare you with" list and from a web search for the main seed. Skip marketplaces, Wikipedia and review sites. Pick 3–5 and run `seo compare`. For the closest one, `seo teardown <rival>` lists the kinds of page they publish and which you have no answer to.
 
 `seo keywords` has no search volumes. If the user has Search Console access, ask for a Performance export (queries, last 3 months): queries where the site already sits in positions 5–20 are the fastest wins, and outrank anything autocomplete suggests.
 
