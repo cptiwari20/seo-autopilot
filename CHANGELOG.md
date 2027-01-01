@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- `seo teardown`: how one rival gets found (kinds of page, schema, files for AI assistants), and what your site has no answer to.
+- Weekly round: read a site's `rivals` once a month when looking for a bigger bet.
 - `seo grow`: track several sites towards a traffic goal, test every change against the rest of the site, and rank the next work by what has been proven.
 - `seo-growth-loop` skill: the daily check, weekly round and monthly review that run `seo grow`.
 - `seo check`: read Search Console through a signed-in browser, with no API key, and turn it into a fix list.

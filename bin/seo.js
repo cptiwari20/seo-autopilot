@@ -18,6 +18,7 @@ import { indexStatus, indexMarkdown, measureChanges, impactMarkdown, trackRanks,
 import { setupKey, changedUrls, keyIsLive, submitUrls } from '../src/indexnow.js';
 import { planIssues, createIssues } from '../src/issues.js';
 import { optimize, optimizeMarkdown } from '../src/optimize.js';
+import { teardown, teardownMarkdown } from '../src/teardown.js';
 import { serve } from '../src/mcp.js';
 import { loadConfig, writeOut, bareHost, get, parseRobots, loadSitemaps, normalizeSite } from '../src/util.js';
 
@@ -28,6 +29,8 @@ const HELP = `seo-autopilot — one command to check everything that decides whe
   seo authority [domain]        Free authority signals (Tranco, Open PageRank, domain age, Wikidata)
   seo keywords <seed> [...]     Keyword ideas from Google Autocomplete, grouped by intent
   seo compare <rival...>        Side-by-side with competitors plus content gaps (first URL is yours if no config)
+  seo teardown <rival>          How one rival gets found: kinds of page, schema, AI files, and what you have no answer to
+                                (--site <url> when there is no config)
   seo lint <post.md> [...]      Quality gate for Markdown posts (exit 1 on failure)
   seo listings [url]            Where this business should be listed, ranked by fit and site reputation
                                 (--type saas,ai  --industry health  --region us,in  correct the guess)
@@ -67,7 +70,7 @@ const args = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a.startsWith('--no-')) flags[a.slice(5)] = false;
-  else if (a.startsWith('--')) flags[a.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') && ['max-pages', 'out', 'runs', 'engines', 'days', 'key', 'type', 'industry', 'region', 'fail-under', 'limit', 'date', 'why'].includes(a.slice(2)) ? argv[++i] : true;
+  else if (a.startsWith('--')) flags[a.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') && ['max-pages', 'out', 'runs', 'engines', 'days', 'key', 'type', 'industry', 'region', 'fail-under', 'limit', 'date', 'why', 'site'].includes(a.slice(2)) ? argv[++i] : true;
   else args.push(a);
 }
 const [cmd, ...rest] = args;
@@ -203,6 +206,16 @@ try {
     else {
       writeOut(out, 'COMPETITORS.md', compareMarkdown(c));
       console.log(`Compared with ${c.competitors.length} sites, ${c.gapTerms.length} gap topics → ${path.relative(process.cwd(), out)}/COMPETITORS.md`);
+    }
+  } else if (cmd === 'teardown') {
+    const site = (typeof flags.site === 'string' && flags.site) || (cfg.site !== 'https://example.com' && cfg.site);
+    if (!site || !rest.length) fail('Usage: seo teardown <rival> [--site <your site>]');
+    for (const rival of rest) {
+      const t = await teardown(site, rival);
+      if (flags.json) { console.log(JSON.stringify(t, null, 2)); continue; }
+      const name = `TEARDOWN-${t.rival.host}.md`;
+      writeOut(out, name, teardownMarkdown(t));
+      console.log(`${t.rival.host}: ${t.rival.total} pages, ${t.kinds.reduce((n, k) => n + k.missing.length, 0)} with no match on ${t.me.host} → ${path.relative(process.cwd(), out)}/${name}`);
     }
   } else if (cmd === 'lint') {
     if (!rest.length) fail('Give one or more Markdown files.');

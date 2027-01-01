@@ -38,6 +38,7 @@ More reports appear when you give it the data:
 | `seo index` | `INDEXING.md` | Which pages Google has indexed, why the others are not, and the ten to request by hand |
 | `seo impact` | `IMPACT.md` | Whether each change helped, 7, 14, 28 and 56 days later |
 | `seo ga4` | `ANALYTICS.md` | Visits and key events by channel, search landing page and AI assistant |
+| `seo teardown` | `TEARDOWN-<rival>.md` | The kinds of page a rival publishes, how they are built, and which of them you have no answer to |
 | `seo optimize` | `OPTIMIZE.md` | What pages that already rank cover and yours does not |
 | `seo logs` | `CRAWLERS.md` | Which crawlers visited, which were refused, and visits arriving from ChatGPT, Perplexity, Claude, Gemini and Copilot |
 
@@ -131,6 +132,7 @@ seo audit [url]            Crawl and audit only
 seo authority [domain]     Free authority signals
 seo keywords <seed> ...    Keyword ideas from Google Autocomplete, by intent
 seo compare <rival> ...    Competitor comparison and content gaps
+seo teardown <rival>       How one rival gets found, and what you have no answer to (--site without a config)
 seo lint <post.md> ...     Quality gate for Markdown posts (exit 1 on failure)
 seo listings [url]         Where this business should be listed, ranked (--type, --industry, --region)
 seo submit [site ...]      Fill listing forms in a browser; you confirm each one (--read, --again)

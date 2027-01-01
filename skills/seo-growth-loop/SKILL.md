@@ -35,6 +35,7 @@ Read the numbers. Look only for trouble: a site that does not answer 200, a shar
 1. Read the numbers in full. For each test that got a verdict, write one line in `PLAYBOOK.md`: what was changed, what happened, and what to do differently. "No clear change" is a result too.
 2. Pick work from "What to do next" in `GROWTH.md`, highest first, skipping anything that says wait. Follow the readings: stop doing what loses.
 3. **Compare the list with the goal.** Add up the estimated gains. If the total is far below the goal, improving old pages cannot get there. Then spend the round on one bigger bet instead:
+   - to find candidates, when the site has `rivals` in `portfolio.json`: run `seo teardown <rival> --site <domain> --out rivals`, at most once a month per rival. It shows what they publish, not what works, so confirm demand before building. Copy ideas, never their text, design, data or customers;
    - a tool, calculator, template or dataset for a search with real demand that the business can honestly serve (check demand with `seo keywords`, and look at who ranks now: if the first page is all large, well-known sites, choose a narrower search);
    - or something other sites would want to cite, with a list of who to tell, for the user to send.
 4. Make the change in a fresh worktree from the default branch, following the repository's own instructions. Read the build script before running it. Never use a real database. Run its checks.
